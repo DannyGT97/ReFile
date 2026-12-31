@@ -3,6 +3,8 @@
 // que se oculte al cerrar y que vuelva a verse, muchas veces.
 import { connect } from "./conducir.mjs"; import { spawn, execFileSync } from "node:child_process"; import { mkdirSync, writeFileSync } from "node:fs";
 const S = process.argv[2], w = (p) => p.replaceAll("/", "\\"), wait = (ms) => new Promise((r) => setTimeout(r, ms)), t = (n, ok, x = "") => console.log(ok ? "ok   " : "MAL  ", n, x), desk = `refile-${process.pid}`, helper = process.env.REFILE_RECADO, exe = process.env.REFILE_EXE;
+// El Windows de GitHub no abre el navegador de dentro en otro escritorio; allí lo mira apertura.ps1 en la pantalla.
+if (process.env.GITHUB_ACTIONS) { console.log("ok    en GitHub lo comprueba apertura.ps1"); process.exit(); }
 const root = `${S}/Casa`; for (let k = 0; k < 9; k++) { mkdirSync(`${root}/c${k}`, { recursive: true }); writeFileSync(`${root}/c${k}/dentro de c${k}.txt`, "x"); } mkdirSync(`${S}/d`); writeFileSync(`${S}/d/ajustes.json`, '{"stay":true,"updates":false}');
 const env = { ...process.env, REFILE_VISIBLE: "1", REFILE_UNICA: "1", REFILE_INSTALADO: "1", REFILE_DEMO: w(root), REFILE_DATOS: w(`${S}/d`), WEBVIEW2_USER_DATA_FOLDER: w(`${S}/wv`), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${process.env.PUERTO}` };
 const see = () => execFileSync(helper, ["--mira", desk], { encoding: "utf8" }).trim().split(/\s+/).filter(Boolean), until = async (what) => { let v; for (let i = 0; i < 60; i++) { v = see(); if (v.join() === what) return [true, v.join()]; await wait(50); } return [false, v.join()]; };
