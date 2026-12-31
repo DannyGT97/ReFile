@@ -96,7 +96,7 @@ fn other(root: &str) -> Option<String> {
 #[derive(Serialize)]
 pub struct State {
     /// Windows abre las carpetas con ReFile.
-    open: bool,
+    pub open: bool,
     /// «Abrir con ReFile» está en el menú del Explorador.
     menu: bool,
     able: bool,

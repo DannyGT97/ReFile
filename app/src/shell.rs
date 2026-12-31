@@ -357,6 +357,13 @@ pub fn show_quietly(window: isize) {
     let _ = unsafe { SetWindowPos(HWND(window as _), None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW) };
 }
 
+/// Oculta la ventana, también de la barra de tareas.
+pub fn hide(window: isize) {
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    // SAFETY: ventana de este proceso.
+    let _ = unsafe { ShowWindow(HWND(window as _), SW_HIDE) };
+}
+
 /// Rehace el fondo translúcido. Al cambiar de tema, Windows deja puesto el del tema anterior y los
 /// colores de la página quedan encima del que no es.
 pub fn refresh_backdrop(window: isize) {

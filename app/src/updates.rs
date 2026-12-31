@@ -145,7 +145,7 @@ fn install(app: &AppHandle) -> Result<(), String> {
     // Con el turno cogido hasta salir: no se corta ninguna operación ni empieza otra.
     let _one = core.busy.try_lock().ok_or("Hay una operación en marcha. Espera a que termine")?;
     let package = core.updates.package.lock().take().ok_or("No hay ninguna versión descargada")?;
-    let hidden = app.webview_windows().is_empty();
+    let hidden = !crate::window::open(app);
     let mut args = vec!["/R"];
     if hidden {
         args = vec!["/S", "/R", "/ARGS", background::HIDDEN];
@@ -221,7 +221,7 @@ pub fn tick(app: &AppHandle, core: &Core) {
     }
     if core.updates.package.lock().is_some() {
         // Con la ventana abierta decide el usuario; sin ella, nadie nota el cambio.
-        if app.webview_windows().is_empty() {
+        if !crate::window::open(app) {
             let _ = install(app);
         }
         return;

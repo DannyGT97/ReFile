@@ -16,70 +16,11 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use crate::window::{self, show};
 use tauri::{AppHandle, Emitter, Manager};
 
 /// Con este argumento arranca sin abrir la ventana.
 pub const HIDDEN: &str = "--segundo-plano";
-
-/// Enseña la ventana, creándola si hace falta: cerrada no existe, y así no gasta memoria.
-/// Nace tapada y la destapa `reveal` cuando la interfaz ya ha pintado: si no, se vería un rato transparente.
-pub fn show(app: &AppHandle) {
-    let app = app.clone();
-    // En otro hilo: crear una ventana dentro de un evento bloquea la aplicación en Windows.
-    std::thread::spawn(move || {
-        let core = app.state::<Arc<Core>>();
-        if let Some(w) = app.get_webview_window("main") {
-            if !core.painted.load(Ordering::Relaxed) {
-                return; // se está abriendo: ya se enseñará
-            }
-            let _ = w.unminimize().and_then(|()| w.show()).and_then(|()| w.set_focus());
-        } else if let Some(c) = app.config().app.windows.first() {
-            // Con su tema desde el principio, para que no parpadee al abrir.
-            let theme = core.settings.lock().theme;
-            core.painted.store(false, Ordering::Relaxed);
-            let made = tauri::WebviewWindowBuilder::from_config(&app, c).and_then(|b| {
-                b.theme(theme.into()).visible(false).focused(!crate::unseen()).skip_taskbar(crate::unseen()).build()
-            });
-            if let Ok(h) = made.and_then(|w| w.hwnd()) {
-                let h = h.0 as isize;
-                let _ = app.run_on_main_thread(move || {
-                    shell::hush_autoplay(h);
-                    // Abierta pero tapada, y no oculta: una ventana oculta no pinta nada.
-                    shell::cloak(h, true);
-                    shell::show_quietly(h);
-                });
-            }
-            // Si la interfaz fallara al arrancar, que al menos haya una ventana que cerrar.
-            std::thread::sleep(Duration::from_secs(4));
-            reveal(&app);
-        }
-    });
-}
-
-fn reveal(app: &AppHandle) {
-    let Some(w) = app.get_webview_window("main") else { return };
-    if app.state::<Arc<Core>>().painted.swap(true, Ordering::Relaxed) {
-        return;
-    }
-    let Ok(h) = w.hwnd().map(|h| h.0 as isize) else { return };
-    let _ = app.run_on_main_thread(move || {
-        shell::refresh_backdrop(h); // recién creada también puede salir con el fondo del otro tema
-        // Las pruebas, fuera de la pantalla y sin foco: el usuario puede estar usando el PC.
-        if crate::unseen() {
-            shell::show_far_away(h);
-            shell::cloak(h, false);
-        } else {
-            shell::cloak(h, false);
-            let _ = w.show().and_then(|()| w.set_focus());
-        }
-    });
-}
-
-/// La interfaz ya tiene algo pintado.
-#[tauri::command]
-pub async fn ready(app: AppHandle) {
-    reveal(&app);
-}
 
 /// Han vuelto a abrir el programa. Si en el disco hay ya una versión más nueva que la que está en
 /// marcha, le deja el sitio; si no, enseña la ventana, en la carpeta que se haya pedido.
@@ -166,12 +107,10 @@ pub fn place_name(path: &Path) -> String {
 
 /// Enseña la ventana en ese sitio.
 pub fn show_at(app: &AppHandle, place: Place) {
-    let open = !app.webview_windows().is_empty();
     app.state::<Arc<Core>>().bound.lock().push(place);
     show(app);
-    if open {
-        let _ = app.emit("ir", ());
-    }
+    // Si la ventana aún no escucha, lo encontrará apuntado al abrirse.
+    let _ = app.emit("ir", ());
 }
 
 /// Devuelve lo que colocaron esas pasadas automáticas, de la última a la primera.
@@ -229,13 +168,13 @@ pub fn watch(app: AppHandle) {
             notice::flush(&app, &mut news);
             crate::updates::tick(&app, &core);
             // Sin ventana un rato, las mediciones del disco solo gastarían memoria.
-            if !app.webview_windows().is_empty() {
+            if window::open(&app) {
                 alone = Instant::now();
             } else if alone.elapsed() > Duration::from_secs(300) {
                 *core.usage.lock() = vec![];
             }
             // Se cerró la ventana a media operación y no tenía que quedarse: al acabar, se va.
-            if app.webview_windows().is_empty() && core.started.elapsed() > Duration::from_secs(20)
+            if !window::open(&app) && core.started.elapsed() > Duration::from_secs(20)
                 && !core.stays() && core.busy.try_lock().is_some()
             {
                 app.exit(0);

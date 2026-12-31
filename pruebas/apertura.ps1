@@ -13,6 +13,7 @@ Add-Type -Namespace Prueba -Name Win -MemberDefinition @"
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr w);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string c, string t);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr p, IntPtr after, string c, string t);
 [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr w, int what, out int value, int size);
 public struct RECT { public int L, T, R, B; }
 "@
@@ -33,6 +34,8 @@ function Get-Colores {
     for ($x = $r.L + 20; $x -lt [Math]::Min($r.R, $pantalla.Width) - 20; $x += 7) { for ($y = $r.T + 100; $y -lt [Math]::Min($r.B, $pantalla.Height) - 20; $y += 23) { [void]$vistos.Add($foto.GetPixel($x, $y).ToArgb()) } }
     $vistos.Count
 }
+function Get-Ventanas { $n = 0; $w = [IntPtr]::Zero; while (($w = [Prueba.Win]::FindWindowExW([IntPtr]::Zero, $w, "Tauri Window", $null)) -ne [IntPtr]::Zero) { $n++ }; $n }
+$mal = 0
 $casa = "$env:TEMP\carpetas"; 1..($Veces) | ForEach-Object { New-Item -ItemType Directory -Force "$casa\carpeta $_" | Out-Null; foreach ($i in 1..60) { Set-Content "$casa\carpeta $_\archivo $i.txt" "x" } }
 foreach ($modo in "cerrando la ventana", "sin cerrarla") {
     Write-Host "── $modo"
@@ -49,6 +52,7 @@ foreach ($modo in "cerrando la ventana", "sin cerrarla") {
         $luego = Get-Colores; $foto.Save("$Salida\$($modo[0])$i-c-despues.png")
         $w = [Prueba.Win]::FindWindowW("Tauri Window", "ReFile")
         Write-Host "      $i`: se ve a los $visible ms, con contenido a los $llena ms; 1 s después $luego colores; delante: $([Prueba.Win]::GetForegroundWindow() -eq $w) | $($pasos[0..7] -join ' ')"
+        if (-not $llena -or $luego -lt 40 -or (Get-Ventanas) -ne 1) { Write-Host "MAL   apertura $i, ventanas: $(Get-Ventanas)"; $mal++ }
         if ($modo -like "cerrando*") {
             [void][Prueba.Win]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
             Start-Sleep -Milliseconds (1200, 300, 2500, 100)[$i % 4]
@@ -56,3 +60,11 @@ foreach ($modo in "cerrando la ventana", "sin cerrarla") {
         }
     }
 }
+Write-Host "── varias a la vez, con la ventana cerrada"
+$w = [Prueba.Win]::FindWindowW("Tauri Window", "ReFile"); [void][Prueba.Win]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+1..4 | ForEach-Object { Start-Process "$casa\carpeta $_" }
+Start-Sleep 5
+$n = Get-Colores; $foto.Save("$Salida\varias.png")
+Write-Host "      ventanas: $(Get-Ventanas), colores: $n"
+if ($n -lt 40 -or (Get-Ventanas) -ne 1) { Write-Host "MAL   varias a la vez"; $mal++ }
+if ($mal) { throw "$mal aperturas mal" }

@@ -1128,13 +1128,16 @@ function explorer(tab, data, pick) {
 }
 
 // Lo que cambien otros programas aparece solo: se mira la fecha de las carpetas a la vista.
-setInterval(async () => {
+async function lookAround() {
   if (document.hidden || document.querySelector("dialog[open], .menu, .fantasma")) return;
   const seen = panes().filter((p) => top(p) === top(active) && p.update && p.loc?.type === "dir");
   if (!seen.length) return;
   const now = await invoke("stamps", { paths: seen.map((p) => p.loc.path) }).catch(() => []);
   seen.forEach((p, i) => { if (now[i] && p.stamp && now[i] !== p.stamp) { p.stamp = now[i]; p.update?.(); } });
-}, 2000);
+}
+setInterval(lookAround, 2000);
+// La ventana puede llevar horas preparada y oculta: al salir, que no enseñe lo de entonces.
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { lookAround(); sidebar().then(chrome); } });
 
 // ── Uso del disco ────────────────────────────────────────
 /** Reparte rectángulos proporcionales lo más cuadrados posible. `items` va de mayor a menor. */
