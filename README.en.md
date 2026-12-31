@@ -110,7 +110,7 @@ You need Windows 11, [Rust](https://rustup.rs) and the Visual Studio C++ tools.
 cargo build --release -p refile --features tauri/custom-protocol
 ```
 
-The program ends up in `target\release\refile.exe`. To run the tests:
+The program ends up in `target\release\refile.exe`. Building takes several GB; `.\limpiar.ps1` deletes everything except the program. To run the tests:
 
 ```powershell
 cargo test --workspace

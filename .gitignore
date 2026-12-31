@@ -6,3 +6,7 @@ node_modules
 *.key.pub
 *.sig
 .env
+
+# Notas de trabajo, solo en este PC
+CLAUDE.md
+context.md

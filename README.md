@@ -190,7 +190,7 @@ Necesitas Windows 11, [Rust](https://rustup.rs) y las herramientas de C++ de Vis
 cargo build --release -p refile --features tauri/custom-protocol
 ```
 
-El programa queda en `target\release\refile.exe`. Para pasar las pruebas:
+El programa queda en `target\release\refile.exe`. Compilar ocupa varios GB; `.\limpiar.ps1` borra todo menos el programa. Para pasar las pruebas:
 
 ```powershell
 cargo test --workspace

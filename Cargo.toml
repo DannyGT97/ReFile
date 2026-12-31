@@ -15,3 +15,5 @@ strip = true
 # Las librerías, optimizadas también al desarrollar: comprimir sin optimizar tarda diez veces más.
 [profile.dev.package."*"]
 opt-level = 2
+# Sin sus datos de depuración, que ocupan más que todo lo demás.
+debug = false

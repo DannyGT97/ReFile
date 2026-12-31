@@ -80,6 +80,7 @@ $ficha = [ordered]@{
 [IO.File]::WriteAllText("$PSScriptRoot\$salida\latest.json", ($ficha | ConvertTo-Json -Depth 5), [Text.UTF8Encoding]::new($false))
 Remove-Item "$salida\*.sig" -Confirm:$false
 
+& "$PSScriptRoot\limpiar.ps1"
 Get-ChildItem $salida | Select-Object Name, Length | Format-Table
 Write-Host "Listo. Cuando quieras publicarla:" -ForegroundColor Magenta
 Write-Host "gh release create v$version --repo $repo --title `"ReFile $version`" --notes `"$Notas`" (Get-ChildItem '$salida').FullName"
