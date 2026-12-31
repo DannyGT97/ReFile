@@ -91,7 +91,18 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
     let config = app.config().app.windows.first().expect("está en tauri.conf.json");
     // Con su tema desde el principio, para que no parpadee al abrir.
     let theme = state(app).settings.lock().theme;
-    let w = tauri::WebviewWindowBuilder::from_config(app, config)?
+    let mut b = tauri::WebviewWindowBuilder::from_config(app, config)?;
+    // En las pruebas se mira la ventana desde fuera. Con permisos de administrador, como en GitHub, el
+    // navegador no hace caso de estas variables: hay que dárselas en mano.
+    if crate::demo().is_some() {
+        if let Ok(args) = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") {
+            b = b.additional_browser_args(&args);
+        }
+        if let Some(dir) = std::env::var_os("WEBVIEW2_USER_DATA_FOLDER") {
+            b = b.data_directory(dir.into());
+        }
+    }
+    let w = b
         .theme(theme.into()).visible(false).focused(!crate::unseen()).skip_taskbar(crate::unseen()).build()?;
     let h = w.hwnd()?.0 as isize;
     let app2 = app.clone();

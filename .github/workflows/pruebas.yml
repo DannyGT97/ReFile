@@ -14,7 +14,8 @@ on:
 permissions:
   contents: read
 jobs:
-  windows:
+  programa:
+    if: ${{ !inputs.solo_instalador }}
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -25,15 +26,39 @@ jobs:
           path: |
             ~/.cargo/registry
             target
-          key: ${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          key: ${{ runner.os }}-programa-${{ hashFiles('Cargo.lock') }}
       - name: Textos sin traducir
         run: node pruebas/idioma.mjs
+      - name: Compilar
+        run: |
+          cargo build -p refile --bin refile --example recado
+          cargo test --workspace --no-run
+      # Aquí y no al final: así también se aprovecha si falla lo que viene.
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: steps.guardado.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ steps.guardado.outputs.cache-primary-key }}
       - name: Pruebas
-        if: ${{ !inputs.solo_instalador }}
         run: cargo test --workspace
       # Las mismas que en el PC: node pruebas/espacio.mjs
       - name: Interfaz, en el espacio de pruebas
+        if: ${{ !cancelled() }}
         run: node pruebas/espacio.mjs --juntas 2
+  instalador:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: guardado
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ runner.os }}-instalador-${{ hashFiles('Cargo.lock') }}
       - name: Crear el instalador
         working-directory: app
         run: npx --yes "@tauri-apps/cli@2.13.1" build --bundles nsis --ci
@@ -46,6 +71,7 @@ jobs:
             target
           key: ${{ steps.guardado.outputs.cache-primary-key }}
       - name: Abrir y cerrar carpetas mirando la pantalla
+        if: ${{ !cancelled() }}
         continue-on-error: true
         run: |
           Start-Process (Get-ChildItem target/release/bundle/nsis/*-setup.exe).FullName -ArgumentList /S -Wait
@@ -64,4 +90,5 @@ jobs:
           path: ~/AppData/Local/Temp/apertura
           retention-days: 3
       - name: Instalar, abrir y desinstalar
+        if: ${{ !cancelled() }}
         run: ./pruebas/instalador.ps1 -Instalador (Get-ChildItem target/release/bundle/nsis/*-setup.exe).FullName
