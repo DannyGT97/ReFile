@@ -3,12 +3,13 @@ Abre un ReFile aparte (carpetas, ajustes, registro y papelera filtrados, otra id
 de la pantalla y sin foco, pasa todo lo de pruebas/interfaz y borra lo suyo. No toca el ReFile instalado.
 Con --conservar deja los datos, las capturas y la traza de tiempos para mirarlos. */
 import { spawn, execFileSync } from "node:child_process";
-import { mkdirSync, readdirSync, rmSync, existsSync, readFileSync, copyFileSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, existsSync, readFileSync, copyFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os"; import { join, resolve } from "node:path"; import { fileURLToPath } from "node:url";
 const here = fileURLToPath(new URL(".", import.meta.url)), project = resolve(here, ".."), args = process.argv.slice(2);
 const keep = args.includes("--conservar"), at = args.indexOf("--juntas"), together = at < 0 ? 3 : +args.splice(at, 2)[1], wanted = args.filter((a) => !a.startsWith("--"));
 console.log("Compilando la versión de pruebas"); execFileSync("cargo", ["build", "-p", "refile", "--bin", "refile", "--example", "recado"], { cwd: project, stdio: ["ignore", "ignore", "inherit"] });
-const base = join(tmpdir(), `refile-espacio-${process.pid}`).replaceAll("\\", "/"); mkdirSync(`${base}/shots`, { recursive: true });
+// Con el nombre completo: en GitHub la carpeta temporal viene con el corto (RUNNER~1) y la papelera usa el otro.
+const base = join(realpathSync.native(tmpdir()), `refile-espacio-${process.pid}`).replaceAll("\\", "/"); mkdirSync(`${base}/shots`, { recursive: true });
 // Una copia: así se puede seguir compilando mientras se prueba.
 const exe = `${base}/refile-prueba.exe`, errand = `${base}/recado.exe`; copyFileSync(`${project}/target/debug/refile.exe`, exe); copyFileSync(`${project}/target/debug/examples/recado.exe`, errand);
 const all = readdirSync(`${here}/interfaz`).filter((f) => /^\d.*\.mjs$/.test(f)).sort().filter((f) => !wanted.length || wanted.some((w) => f.includes(w)));
