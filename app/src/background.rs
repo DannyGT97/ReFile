@@ -1,5 +1,6 @@
 //! Vida sin ventana: icono junto al reloj, orden automático y arranque con Windows.
 
+use crate::folders::{self, Asked, Place};
 use crate::{Core, log, notice, shell};
 use refile_core::Job;
 use refile_core::plan::{Options, build};
@@ -53,19 +54,25 @@ pub fn show(app: &AppHandle) {
 }
 
 /// Han vuelto a abrir el programa. Si en el disco hay ya una versión más nueva que la que está en
-/// marcha, le deja el sitio; si no, enseña la ventana.
-pub fn called_again(app: &AppHandle) {
+/// marcha, le deja el sitio; si no, enseña la ventana, en la carpeta que se haya pedido.
+pub fn called_again(app: &AppHandle, args: Vec<String>, cwd: &str) {
     let core = app.state::<Arc<Core>>();
     let exe = std::env::current_exe().ok();
     let newer = exe.as_ref().and_then(|e| e.metadata().ok()?.modified().ok()).is_some_and(|m| m > core.since);
-    let Some(exe) = exe.filter(|_| newer) else { return show(app) };
+    let Some(exe) = exe.filter(|_| newer) else {
+        return match folders::asked(&args, Path::new(cwd)) {
+            Some(Asked::Place(p)) => show_at(app, p),
+            _ => show(app), // lo que no es una carpeta ya se lo ha dado al Explorador el otro proceso
+        };
+    };
+    let cwd = PathBuf::from(cwd);
     let app = app.clone();
     std::thread::spawn(move || {
         let core = app.state::<Arc<Core>>().inner().clone();
         // Lo que esté a medias se termina antes: aquí nadie ha pedido cancelarlo.
         let _end = core.busy.lock();
         tauri_plugin_single_instance::destroy(&app);
-        match std::process::Command::new(exe).spawn() {
+        match std::process::Command::new(exe).args(args.iter().skip(1)).current_dir(cwd).spawn() {
             Ok(_) => app.exit(0),
             Err(_) => show(&app),
         }
@@ -126,10 +133,10 @@ pub fn place_name(path: &Path) -> String {
     known.map(|k| pick(k.0, k.2).to_string()).unwrap_or_else(|| path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned())
 }
 
-/// Enseña la ventana en esa carpeta.
-pub fn show_at(app: &AppHandle, path: PathBuf) {
+/// Enseña la ventana en ese sitio.
+pub fn show_at(app: &AppHandle, place: Place) {
     let open = !app.webview_windows().is_empty();
-    *app.state::<Arc<Core>>().bound.lock() = Some(path);
+    app.state::<Arc<Core>>().bound.lock().push(place);
     show(app);
     if open {
         let _ = app.emit("ir", ());
@@ -163,10 +170,10 @@ pub async fn undo_tidied(core: tauri::State<'_, Arc<Core>>, points: Vec<String>)
     tauri::async_runtime::spawn_blocking(move || undo_tidy(&core, &points, false)).await.map_err(|e| e.to_string())?
 }
 
-/// Carpeta que pidió ver un aviso, una sola vez.
+/// Sitios que se ha pedido ver desde fuera, una sola vez.
 #[tauri::command]
-pub async fn bound(core: tauri::State<'_, Arc<Core>>) -> Result<Option<PathBuf>, String> {
-    Ok(core.bound.lock().take())
+pub async fn bound(core: tauri::State<'_, Arc<Core>>) -> Result<Vec<Place>, String> {
+    Ok(std::mem::take(&mut *core.bound.lock()))
 }
 
 pub fn watch(app: AppHandle) {

@@ -3,6 +3,7 @@
 //! salen siempre de la propuesta guardada aquí, nunca de lo que diga la página.
 
 mod background;
+mod folders;
 mod log;
 mod notice;
 mod shell;
@@ -57,8 +58,8 @@ struct Core {
     since: std::time::SystemTime,
     settings: Mutex<background::Settings>,
     updates: updates::Updates,
-    /// Carpeta que hay que enseñar al abrir la ventana, si la abrió un aviso.
-    bound: Mutex<Option<PathBuf>>,
+    /// Sitios que hay que enseñar al abrir la ventana: los pide un aviso o Windows.
+    bound: Mutex<Vec<folders::Place>>,
     /// Arrancó sin ventana, con Windows.
     hidden: bool,
 }
@@ -212,7 +213,7 @@ async fn open_path(path: PathBuf) -> Result<(), String> {
 
 #[tauri::command]
 async fn reveal(path: PathBuf) -> Result<(), String> {
-    quick(move || tauri_plugin_opener::reveal_item_in_dir(&path).map_err(|e| e.to_string())).await
+    quick(move || folders::reveal(&path)).await
 }
 
 #[tauri::command]
@@ -897,6 +898,16 @@ fn single() -> bool {
 
 fn main() {
     shell::only_system_libraries();
+    let args: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
+    if let Some(code) = folders::by_command(&args) {
+        std::process::exit(code);
+    }
+    let asked = folders::asked(&args, &std::env::current_dir().unwrap_or_default());
+    if let Some(folders::Asked::Foreign(what)) = &asked {
+        let _ = folders::explorer().arg(what).spawn();
+        return;
+    }
+    let bound = if let Some(folders::Asked::Place(p)) = asked { vec![p] } else { vec![] };
     let dir = given("REFILE_DATOS", option_env!("REFILE_DATOS")).unwrap_or_else(|| {
         let base = dirs::data_local_dir().expect("Windows siempre tiene LOCALAPPDATA");
         // El programa se llamó Ordena: sus puntos de restauración guardan rutas completas, así que
@@ -917,7 +928,7 @@ fn main() {
     let settings = Mutex::new(settings);
     let hidden = std::env::args().any(|a| a == background::HIDDEN);
     let core = Core {
-        settings, hidden, updates: Default::default(), bound: Mutex::default(),
+        settings, hidden, updates: Default::default(), bound: Mutex::new(bound),
         store: Store::open(dir).expect("no se puede crear la carpeta de datos"), guard,
         cancel: AtomicBool::new(false), busy: Mutex::new(()), plan: Mutex::new(None),
         auto: Mutex::new(auto), watched: Mutex::default(), paused: AtomicBool::new(false), history: Mutex::default(), shelf: Shelf::default(), usage: Mutex::default(), measuring: AtomicBool::new(false), discs: Mutex::default(), reading: AtomicBool::new(false), searching: Mutex::default(), started: Instant::now(), since: std::time::SystemTime::now(),
@@ -934,7 +945,7 @@ fn main() {
     let mut builder = tauri::Builder::default();
     // Abrirlo otra vez enseña la ventana del que ya está en marcha.
     if single() {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| background::called_again(app)));
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| background::called_again(app, args, &cwd)));
     }
     builder
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -967,7 +978,7 @@ fn main() {
         })
         .manage(Arc::new(core))
         .invoke_handler(tauri::generate_handler![
-            places, list_dir, open_path, reveal, new_folder, rename, recycle, clip_files, paste, transfer_to, taken, drag_out, bin_list, bin_restore, bin_erase, undo, search, stop_search, measure, stamps, read_text, properties, open_with, terminal, unlock, extract, peek_inside, compress, usage, usage_known, usage_tick, usage_forget, archive_remove, archive_rename, archive_add, mount, eject, repeated, recycle_spares, analyze, apply, cancel, checkpoints, restore_chain, restore, discard, get_rules, pick_folder, background::get_settings, background::set_stay, background::set_remember, background::save_session, background::pin, background::set_autostart, background::open_page, background::set_updates, background::set_notify, background::note, background::open_log, background::undo_tidied, background::bound, background::set_theme, background::set_language, background::language, updates::update_state, updates::update_check, updates::update_install, default_rules, save_rules
+            places, list_dir, open_path, reveal, new_folder, rename, recycle, clip_files, paste, transfer_to, taken, drag_out, bin_list, bin_restore, bin_erase, undo, search, stop_search, measure, stamps, read_text, properties, open_with, terminal, unlock, extract, peek_inside, compress, usage, usage_known, usage_tick, usage_forget, archive_remove, archive_rename, archive_add, mount, eject, repeated, recycle_spares, analyze, apply, cancel, checkpoints, restore_chain, restore, discard, get_rules, pick_folder, background::get_settings, background::set_stay, background::set_remember, background::save_session, background::pin, background::set_autostart, background::open_page, folders::folders_state, folders::set_folders, folders::set_folder_menu, background::set_updates, background::set_notify, background::note, background::open_log, background::undo_tidied, background::bound, background::set_theme, background::set_language, background::language, updates::update_state, updates::update_check, updates::update_install, default_rules, save_rules
         ])
         .setup(move |app| {
             let temp = app.state::<Arc<Core>>().temp();
@@ -979,6 +990,7 @@ fn main() {
             background::watch(app.handle().clone());
             if cfg!(not(debug_assertions)) {
                 updates::adopt_old_name();
+                folders::heal();
                 shell::name_notices(&app.config().identifier, &app.state::<Arc<Core>>().store.dir);
             }
             // Si el programa se ha movido de carpeta, Windows tiene que buscarlo en la nueva.

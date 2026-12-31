@@ -218,8 +218,16 @@ listen("ordenado", ({ payload: { root, moved, point } }) => {
 /** Algo ha vuelto a su sitio: carpetas y puntos de restauración a la vista han cambiado. */
 const returned = () => { for (const t of panes()) if (t.shows && ["points", "dir"].includes(t.loc?.type)) t.shows(); };
 listen("devuelto", returned);
-// Un aviso de Windows pide enseñar una carpeta.
-async function visitBound() { const path = await invoke("bound"); if (path) newTab(dir(path)); }
+// Windows, o uno de nuestros avisos, pide enseñar un sitio.
+async function visitBound() {
+  for (const p of await invoke("bound")) {
+    const loc = p.type === "dir" ? dir(p.path) : { type: p.type };
+    const open = tabs.find((t) => !t.second && (p.type === "dir" ? t.loc?.type === "dir" && sameDir(t.loc.path, p.path) : t.loc?.type === p.type));
+    const tab = open ?? (await newTab(loc));
+    if (open) activate(open);
+    if (p.pick) tab.update?.([p.pick]);
+  }
+}
 listen("ir", visitBound);
 // Los fallos de la interfaz también quedan en el registro.
 addEventListener("error", (e) => invoke("note", { text: `${e.message} (${e.filename}:${e.lineno})` }));
@@ -378,7 +386,7 @@ async function eject(letter) {
 async function go(tab, loc, mode, pick) {
   let data;
   const load = {
-    dir: () => withKey(() => invoke("list_dir", { path: loc.path })), points: () => invoke("checkpoints"), rules: loadRules, home: () => invoke("places"), bin: () => invoke("bin_list"), settings: () => invoke("get_settings"),
+    dir: () => withKey(() => invoke("list_dir", { path: loc.path })), points: () => invoke("checkpoints"), rules: loadRules, home: () => invoke("places"), bin: () => invoke("bin_list"), settings: async () => ({ ...(await invoke("get_settings")), folders: await invoke("folders_state") }),
     usage: async () => ((await invoke("usage_known", { root: loc.path })) ? invoke : (c, a) => busy(tr("Midiendo carpetas"), true, c, a))("usage", { root: loc.path, path: loc.at, again: !!loc.fresh || mode === "again" }), repeated: () => findRepeated(loc.path),
   };
   try { data = await load[loc.type](); } catch (e) {
@@ -1808,6 +1816,7 @@ const saver = (reload) => (command, on, off) => async (e) => {
 
 function generalSettings(tab, now, reload) {
   const set = saver(reload);
+  const f = now.folders;
   return [
     card(tr("Al arrancar"),
       toggle("autostart", tr("Iniciar con Windows"), tr("Arranca sin ventana, junto al reloj, para seguir ordenando tus carpetas."), now.autostart, set("set_autostart", tr("ReFile se iniciará con Windows"), tr("ReFile ya no se iniciará con Windows"))),
@@ -1816,6 +1825,11 @@ function generalSettings(tab, now, reload) {
     card(tr("Al cerrar la ventana"),
       toggle("stay", tr("Seguir junto al reloj"), now.stay ? tr("Para cerrarlo del todo, clic derecho en su icono y «Salir».") : tr("Se cierra del todo, y las carpetas dejan de ordenarse solas hasta que lo abras."), now.stay, set("set_stay", tr("Al cerrar la ventana, ReFile seguirá junto al reloj"), tr("Al cerrar la ventana, ReFile se cerrará del todo"))),
       now.stay && line(tr("Tener el icono siempre a la vista"), tr("Windows esconde los iconos nuevos tras la flecha del reloj."), h("button", { className: "boton", onclick: openPage("iconos") }, tr("Elegir iconos")))),
+    card(tr("En lugar del Explorador"),
+      toggle("folders", tr("Abrir las carpetas y Win+E con ReFile"), !f.able && !f.open ? tr("Solo con la versión instalada: si el portable se moviera o se borrara, Windows no podría abrir carpetas.")
+        : f.other && !f.open ? tr`Ahora las abre ${f.other}. Para usar ReFile, quítaselo antes en sus ajustes.` : tr("También la papelera y «Este equipo» del escritorio. El Explorador sigue en tu PC: al apagarlo aquí o desinstalar ReFile, todo vuelve a él."),
+      f.open, set("set_folders", tr("Windows abrirá las carpetas con ReFile"), tr("Las carpetas vuelven al Explorador de Windows")), !f.open && (!f.able || !!f.other)),
+      toggle("menu", tr("«Abrir con ReFile» en el clic derecho"), tr("En las carpetas del Explorador, dentro de «Mostrar más opciones»."), f.menu, set("set_folder_menu", tr("Añadido al clic derecho del Explorador"), tr("Quitado del clic derecho del Explorador")))),
   ];
 }
 
