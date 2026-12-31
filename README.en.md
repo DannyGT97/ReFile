@@ -1,13 +1,19 @@
-<p align="center"><img src="docs/logo.png" width="128" alt="Yellow folder with three neatly stacked sheets"></p>
+<p align="center"><a href="README.md">Castellano</a> · <b>English</b></p>
+
+<p align="center"><img src="docs/logo.png" width="128" alt="ReFile"></p>
 
 <h1 align="center">ReFile</h1>
 
-<p align="center">
-  <a href="README.md"><img src="docs/idioma-es.svg" height="32" alt="Leer en castellano"></a>
-  <a href="README.en.md"><img src="docs/idioma-en-activo.svg" height="32" alt="English (selected)"></a>
-</p>
+<p align="center"><b>An explorer that tidies your folders and knows how to put everything back.</b><br>Tabs, two panes, archives that open like folders and a preview on <kbd>Space</kbd>.<br>For Windows 11, written in Rust.</p>
 
-<p align="center">A file explorer for Windows 11 that also tidies your folders, and knows how to put everything back.</p>
+<table align="center">
+  <tr>
+    <td align="center" width="25%"><h3>8×</h3>faster copying of 10,000 small files<br><sub>1.37 s; File Explorer: 11.3 s</sub></td>
+    <td align="center" width="25%"><h3>1.3 s</h3>to file a download in its folder<br><sub>after the browser finishes</sub></td>
+    <td align="center" width="25%"><h3>9 MB</h3>of memory next to the clock, with no window<br><sub>while it watches your folders</sub></td>
+    <td align="center" width="25%"><h3>0</h3>files deleted without you asking<br><sub>quarantine, Recycle Bin and undo</sub></td>
+  </tr>
+</table>
 
 ![The explorer with a sample folder open](docs/explorador-en.png)
 

@@ -1,13 +1,19 @@
-<p align="center"><img src="docs/logo.png" width="128" alt="Carpeta amarilla con tres hojas ordenadas"></p>
+<p align="center"><b>Castellano</b> · <a href="README.en.md">English</a></p>
+
+<p align="center"><img src="docs/logo.png" width="128" alt="ReFile"></p>
 
 <h1 align="center">ReFile</h1>
 
-<p align="center">
-  <a href="README.md"><img src="docs/idioma-es-activo.svg" height="32" alt="Castellano (seleccionado)"></a>
-  <a href="README.en.md"><img src="docs/idioma-en.svg" height="32" alt="Read in English"></a>
-</p>
+<p align="center"><b>Un explorador que ordena tus carpetas y sabe dejarlo todo como estaba.</b><br>Pestañas, dos paneles, comprimidos que se abren como carpetas y vista previa con <kbd>Espacio</kbd>.<br>Para Windows 11, escrito en Rust.</p>
 
-<p align="center">Explorador de archivos para Windows 11 que además ordena tus carpetas, y sabe dejarlo todo como estaba.</p>
+<table align="center">
+  <tr>
+    <td align="center" width="25%"><h3>8×</h3>más rápido al copiar 10.000 archivos pequeños<br><sub>1,37 s; Explorador: 11,3 s</sub></td>
+    <td align="center" width="25%"><h3>1,3 s</h3>para colocar una descarga en su carpeta<br><sub>desde que el navegador termina</sub></td>
+    <td align="center" width="25%"><h3>9 MB</h3>de memoria junto al reloj, sin ventana<br><sub>mientras vigila tus carpetas</sub></td>
+    <td align="center" width="25%"><h3>0</h3>archivos borrados sin que lo pidas<br><sub>cuarentena, papelera y vuelta atrás</sub></td>
+  </tr>
+</table>
 
 ![El explorador con la carpeta Descargas abierta](docs/explorador.png)
 
