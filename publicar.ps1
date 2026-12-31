@@ -3,13 +3,14 @@ Prepara una versión para GitHub: instalador, portable, firmas y latest.json.
 No sube nada: al acabar dice cómo hacerlo.
 
     .\publicar.ps1                      usa la versión de Cargo.toml
-    .\publicar.ps1 -Notas "Qué cambia"  texto que verá quien actualice
+
+Lo que verá quien actualice sale del apartado de esa versión en NOVEDADES.md.
+La contraseña de la clave se pide al principio; después ya no hace falta estar delante.
 
 La primera vez hay que decir dónde está la clave privada, que no va en el repositorio:
     git config refile.clave "C:\ruta\refile.key"
 #>
 param(
-    [string]$Notas = "",
     [string]$Clave = (git -C $PSScriptRoot config refile.clave)
 )
 $ErrorActionPreference = "Stop"
@@ -33,9 +34,29 @@ if ($config.plugins.updater.pubkey -ne $publica) { throw "La clave pública de a
 $dentro = (Resolve-Path -LiteralPath $Clave).Path.StartsWith("$PSScriptRoot\", "OrdinalIgnoreCase")
 if ($dentro) { throw "La clave privada está dentro del proyecto. Sácala antes de publicar" }
 
+$apartado = [regex]::Match((Get-Content NOVEDADES.md -Raw -Encoding UTF8), ('(?ms)^## ' + [regex]::Escape($version) + '\s*?$(.*?)(?=^## |\z)'))
+$notas = $apartado.Groups[1].Value.Replace("`r", "").Trim()
+if (-not $notas) { throw "Falta el apartado '## $version' en NOVEDADES.md" }
+
 Write-Host "ReFile $version" -ForegroundColor Magenta
+# La contraseña no se guarda en ningún sitio. Se prueba ya, firmando un archivo de nada.
+$segura = Read-Host "Contraseña de la clave" -AsSecureString
+function Invoke-Signature([string]$file) {
+    $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = [Net.NetworkCredential]::new("", $segura).Password
+    try { npx --yes $cli signer sign -f $Clave --app-version $version $file | Out-Null } finally { $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = $null }
+    if ($LASTEXITCODE -ne 0) { throw "No se ha podido firmar. ¿Es esa la contraseña?" }
+}
+$muestra = New-TemporaryFile
+try { Invoke-Signature $muestra.FullName } finally { Remove-Item "$($muestra.FullName)*" -Force -Confirm:$false }
+Write-Host "Contraseña correcta. Ahora tardará unos minutos." -ForegroundColor Magenta
+
 Invoke-Checked "la traducción" { node pruebas\idioma.mjs }
 Invoke-Checked "las pruebas" { cargo test --workspace }
+
+# Si está abierto no se puede sobrescribir, pero sí apartar.
+if (Get-Process refile -ErrorAction SilentlyContinue | Where-Object Path -eq "$PSScriptRoot\target\release\refile.exe") {
+    Move-Item target\release\refile.exe "target\release\refile-anterior-$(Get-Date -Format HHmm).exe"
+}
 
 # Sin esto, la ruta de tu usuario de Windows queda escrita dentro del programa.
 $env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~"
@@ -53,14 +74,7 @@ foreach ($exe in Get-ChildItem $salida -Filter *.exe) {
     if ($texto.IndexOf("Users\$env:USERNAME", [StringComparison]::OrdinalIgnoreCase) -ge 0) { throw "$($exe.Name) lleva dentro tu nombre de usuario" }
 }
 
-# La contraseña se pide una vez y no se guarda en ningún sitio.
-$segura = Read-Host "Contraseña de la clave" -AsSecureString
-$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = [Net.NetworkCredential]::new("", $segura).Password
-try {
-    foreach ($exe in Get-ChildItem $salida -Filter *.exe) {
-        Invoke-Checked "la firma de $($exe.Name)" { npx --yes $cli signer sign -f $Clave --app-version $version $exe.FullName | Out-Null }
-    }
-} finally { $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = $null }
+foreach ($exe in Get-ChildItem $salida -Filter *.exe) { Invoke-Signature $exe.FullName }
 
 function Get-Entry([string]$name) {
     [ordered]@{
@@ -70,7 +84,7 @@ function Get-Entry([string]$name) {
 }
 $ficha = [ordered]@{
     version = $version
-    notes = $Notas
+    notes = $notas
     pub_date = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
     platforms = [ordered]@{
         "windows-x86_64" = Get-Entry "ReFile-instalador.exe"
@@ -79,8 +93,9 @@ $ficha = [ordered]@{
 }
 [IO.File]::WriteAllText("$PSScriptRoot\$salida\latest.json", ($ficha | ConvertTo-Json -Depth 5), [Text.UTF8Encoding]::new($false))
 Remove-Item "$salida\*.sig" -Confirm:$false
+[IO.File]::WriteAllText("$PSScriptRoot\target\publicar\notas-$version.md", $notas, [Text.UTF8Encoding]::new($false))
 
 & "$PSScriptRoot\limpiar.ps1"
 Get-ChildItem $salida | Select-Object Name, Length | Format-Table
 Write-Host "Listo. Cuando quieras publicarla:" -ForegroundColor Magenta
-Write-Host "gh release create v$version --repo $repo --title `"ReFile $version`" --notes `"$Notas`" (Get-ChildItem '$salida').FullName"
+Write-Host "gh release create v$version --repo $repo --title `"ReFile $version`" --notes-file target\publicar\notas-$version.md (Get-ChildItem '$salida').FullName"
