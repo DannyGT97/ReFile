@@ -58,7 +58,7 @@ Confirm-That "se enciende" ($p.ExitCode -eq 0 -and (Get-Item $orden).GetValue(""
 
 Close-All
 Start-Process "C:\Windows"
-$es = '*`[Windows *`]*>>*System32*'
+$es = '*`[Windows *`]*>>*assembly*'
 $v = Get-Shown $es; Write-Host "      carpeta: $v"
 Confirm-That "una carpeta se abre en ReFile" ($v -like $es)
 Confirm-That "y no en el Explorador" ((Get-Explorers).Count -eq 0)
