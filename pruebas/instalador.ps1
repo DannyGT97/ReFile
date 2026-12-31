@@ -83,13 +83,19 @@ Confirm-That "la raíz de un disco también" ($v -like $es)
 
 # «Mostrar en carpeta» de otros programas: con ReFile cerrado y, después, con él abierto.
 $es = '*`[win.ini *'
-foreach ($caso in "cerrado", "abierto") {
-    if ($caso -eq "cerrado") { Close-All } else { Start-Process "C:\"; Start-Sleep 6 }
+# «a medias»: lo matan antes de que se borre de la lista de Windows, que se queda con una ventana muerta.
+foreach ($caso in "cerrado", "abierto", "a medias") {
+    if ($caso -eq "abierto") { Start-Process "C:\"; Start-Sleep 6 }
+    elseif ($caso -eq "cerrado") { Start-Sleep 5; Close-All }
+    else { Close-All; Start-Process "C:\Windows"; Start-Sleep 2; Close-All }
     $t = [Diagnostics.Stopwatch]::StartNew()
     [void][Prueba.Shell]::SHOpenFolderAndSelectItems([Prueba.Shell]::ILCreateFromPathW("C:\Windows\win.ini"), 0, [IntPtr]::Zero, 0)
     Write-Host "      Windows lo da por hecho en $($t.ElapsedMilliseconds) ms"
     $v = Get-Shown $es
-    if ($v -notlike $es) { Write-Host "      $v" }
+    if ($v -notlike $es) {
+        Write-Host "      $v"
+        Get-CimInstance Win32_Process -Filter "Name='refile.exe'" | ForEach-Object { Write-Host "      en marcha: $($_.CommandLine)" }
+    }
     Confirm-That "«mostrar en carpeta» marca el archivo ($caso)" ($v -like $es -and (Get-Explorers).Count -eq 0)
 }
 
