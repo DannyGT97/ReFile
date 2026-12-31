@@ -176,7 +176,7 @@ async fn places(core: Shared<'_>) -> Result<Places, String> {
 struct Inside { file: PathBuf, inner: PathBuf, refused: usize, locked: bool }
 
 #[derive(Serialize)]
-struct Listing { stamp: String, archive: Option<Inside>, path: PathBuf, parent: Option<PathBuf>, items: Vec<Item>, refuse: Option<String> }
+struct Listing { stamp: String, archive: Option<Inside>, path: PathBuf, parent: Option<PathBuf>, items: Vec<files::Row>, refuse: Option<String> }
 
 #[tauri::command]
 async fn list_dir(core: Shared<'_>, path: PathBuf) -> Result<Listing, String> {
@@ -192,12 +192,11 @@ async fn list_dir(core: Shared<'_>, path: PathBuf) -> Result<Listing, String> {
                 return Err(format!("{} no existe dentro del comprimido", inner.display()));
             }
             let archive = Some(Inside { file, inner, refused: o.refused, locked: o.locked().is_err() });
-            return Ok(Listing { stamp: String::new(), archive, refuse: Some("Está dentro de un comprimido".into()), parent: path.parent().map(Path::to_path_buf), items, path });
+            return Ok(Listing { stamp: String::new(), archive, refuse: Some("Está dentro de un comprimido".into()), parent: path.parent().map(Path::to_path_buf), items: files::in_order(items.into_iter().map(Into::into).collect()), path });
         }
         // Antes de leerla: si cambia mientras tanto, la siguiente mirada lo notará.
         let stamp = winfs::identity(&path).map_or(String::new(), |i| i.mtime.to_string());
-        let list = std::fs::read_dir(&path).map_err(|e| format!("No se puede abrir {}: {}", path.display(), winfs::explain(&e)))?;
-        let items = list.flatten().filter_map(|e| files::item(&e)).collect();
+        let items = files::read(&path).map_err(|e| format!("No se puede abrir {}: {}", path.display(), winfs::explain(&e)))?;
         Ok(Listing { stamp, archive: None, refuse: core.guard.refuse(&path), parent: path.parent().map(Path::to_path_buf), items, path })
     })
     .await
@@ -939,7 +938,8 @@ fn main() {
     if let Ok(book) = core.rules() {
         core.follow(&book);
     }
-    let painter = shell::Painter::new();
+    // Aparte: un vídeo que tarde no puede dejar sin icono a los demás.
+    let (thumbs, icons) = (shell::Painter::new(4), shell::Painter::new(3));
     let mut context = tauri::generate_context!();
     if demo().is_some() {
         // Otra identidad: así ni comparte datos web ni se cruza con el que tenga abierto el usuario.
@@ -953,23 +953,30 @@ fn main() {
     builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         // http://miniatura.localhost/<t|i>/<lado>/<ruta>: miniatura o icono de un archivo.
+        // Con g y una extensión, el icono de esos archivos; con c, el de las carpetas.
         .register_asynchronous_uri_scheme_protocol("miniatura", move |_, request, responder| {
             let path = request.uri().path().trim_start_matches('/').to_string();
             let mut parts = path.splitn(3, '/');
-            let icon = parts.next() == Some("i");
+            let kind = parts.next().unwrap_or("").to_string();
             let size = parts.next().and_then(|s| s.parse().ok()).unwrap_or(32).clamp(16, 1600);
             let file = percent_encoding::percent_decode_str(parts.next().unwrap_or("")).decode_utf8_lossy().into_owned();
             let answer = move |body: Option<Vec<u8>>| {
                 let reply = tauri::http::Response::builder()
                     .status(if body.is_some() { 200 } else { 404 })
                     .header("Content-Type", "image/bmp")
-                    .header("Cache-Control", "max-age=600");
+                    .header("Cache-Control", if body.is_some() { "max-age=600" } else { "no-store" });
                 responder.respond(reply.body(body.unwrap_or_default()).expect("cabeceras fijas"));
             };
+            match kind.as_str() {
+                "c" => return icons.ask(shell::Picture::Kind(None), Box::new(answer)),
+                // La extensión la pone el nombre de un archivo cualquiera: solo letras y números.
+                "g" => return icons.ask(shell::Picture::Kind(Some(file.chars().filter(|c| c.is_alphanumeric()).take(16).collect())), Box::new(answer)),
+                _ => {}
+            }
             let file = PathBuf::from(file);
             // Nada de rutas de red: solo pedir la miniatura ya mandaría credenciales a otro equipo.
             if winfs::drive_letter(&file).is_some() && file.is_absolute() {
-                painter.ask(file, size, icon, Box::new(answer));
+                if kind == "i" { icons.ask(shell::Picture::Icon(file, size), Box::new(answer)) } else { thumbs.ask(shell::Picture::Thumb(file, size), Box::new(answer)) }
             } else {
                 answer(None);
             }

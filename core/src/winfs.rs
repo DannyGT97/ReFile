@@ -21,6 +21,25 @@ use windows_sys::Win32::System::Ioctl::{
 /// `CTL_CODE(IOCTL_VOLUME_BASE, 0, METHOD_BUFFERED, FILE_ANY_ACCESS)`: windows-sys no lo exporta.
 const IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS: u32 = 0x0056_0000;
 
+/// Clave con la que ordenar un nombre como el Explorador: «2» antes que «10», sin mirar mayúsculas ni
+/// acentos. Se calcula una vez por nombre; comparar dos claves es comparar bytes.
+pub fn sort_key(name: &str) -> Vec<u8> {
+    use windows_sys::Win32::Globalization::*;
+    let text: Vec<u16> = name.encode_utf16().collect();
+    let how = LCMAP_SORTKEY | SORT_DIGITSASNUMBERS | NORM_IGNORECASE | NORM_IGNORENONSPACE;
+    let mut key = vec![0u8; text.len() * 8 + 32];
+    for _ in 0..2 {
+        // SAFETY: con LCMAP_SORTKEY los tamaños son letras de entrada y bytes de salida, y son los de los búferes.
+        let n = unsafe { LCMapStringEx(std::ptr::null(), how, text.as_ptr(), text.len() as i32, key.as_mut_ptr().cast(), key.len() as i32, std::ptr::null(), std::ptr::null(), 0) };
+        if n > 0 {
+            key.truncate(n as usize);
+            return key;
+        }
+        key = vec![0u8; key.len() * 8];
+    }
+    name.to_lowercase().into_bytes()
+}
+
 /// Ruta terminada en cero y con prefijo `\\?\`, para que no haya límite de 260 caracteres.
 fn wide(path: &Path) -> Vec<u16> {
     let raw: Vec<u16> = path

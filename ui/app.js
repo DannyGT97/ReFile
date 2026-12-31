@@ -114,14 +114,17 @@ const kindOf = (name) => KINDS.find(([, , set]) => set.has(extOf(name)));
 const typeOf = (it) => (it.dir ? tr("Carpeta") : [kindOf(it.name)?.[1] ?? tr("Archivo"), extOf(it.name).toUpperCase()].filter(Boolean)[words ? "reverse" : "slice"]().join(" ")); // «Imagen PNG», «PNG Image»
 const folderIcon = () => draw("ico", ["M2 6a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z", "atras"], ["M2 10h20v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z", "delante"]);
 const thumb = (kind, side, path) => `http://miniatura.localhost/${kind}/${side}/${encodeURIComponent(path)}`;
-// El icono de Windows se pide una vez por extensión, salvo en los archivos que traen el suyo.
-const iconOf = new Map();
-function fileIcon(path, isDir) {
+/** Enseña `el` y lo cambia por esa imagen cuando llegue; si no llega, se queda. */
+const arrived = new Set();
+function later(el, src, className) {
+  const img = h("img", { className, alt: "", draggable: false, onload: () => { arrived.add(src); el.replaceWith(img); }, onerror: () => { arrived.delete(src); if (img.isConnected) img.replaceWith(el); }, src });
+  return arrived.has(src) ? img : el; // ya vista: sin pasar otra vez por el genérico
+}
+/** El icono de su clase, que sale al momento. Los que traen el suyo lo cambian después. */
+function fileIcon(path, isDir, own = true) {
   const ext = extOf(base(path));
-  const own = isDir || ["exe", "lnk", "ico", "url", "cur", "msc"].includes(ext);
-  const src = thumb("i", 32, path);
-  if (!own && !iconOf.has(ext)) iconOf.set(ext, src);
-  return h("img", { className: "sys", alt: "", draggable: false, src: own ? src : iconOf.get(ext), onerror: (e) => { iconOf.delete(ext); e.target.replaceWith(isDir ? folderIcon() : glyph("documento")); } });
+  const plain = h("img", { className: "sys", alt: "", draggable: false, src: isDir ? "http://miniatura.localhost/c/32/" : `http://miniatura.localhost/g/32/${encodeURIComponent(ext)}`, onerror: () => plain.replaceWith(isDir ? folderIcon() : glyph("documento")) });
+  return (isDir ? own : ["exe", "lnk", "ico", "url", "cur", "msc"].includes(ext)) ? later(plain, thumb("i", 32, path), "sys") : plain;
 }
 
 const nf = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1, useGrouping: "always" });
@@ -740,7 +743,7 @@ function peek(current, move, enter, real = async (it) => it.path) {
     if (mine !== turn) return;
     const picture = () => h("img", { alt: "", src: thumb("t", kind === "imagen" || kind === "video" || kind === "doc" ? 1400 : 256, path), onerror: (e) => e.target.replaceWith(it.dir ? folderIcon() : glyph("documento")) });
     $("vistazo-nombre").textContent = it.name;
-    $("vistazo-datos").textContent = [it.type, !it.dir && size(it.size), short.format(it.mtime_ms)].filter(Boolean).join(", ");
+    $("vistazo-datos").textContent = [typeOf(it), !it.dir && size(it.size), short.format(it.mtime_ms)].filter(Boolean).join(", ");
     let body = picture();
     if (!it.dir && it.size && !["imagen", "video", "audio", "zip", "app"].includes(kind) && extOf(it.name) !== "pdf") {
       const text = await invoke("read_text", { path }).catch(() => null);
@@ -813,7 +816,13 @@ function prompt(title, value, yes) {
 function explorer(tab, data, pick) {
   const box = data.archive; // dentro de un comprimido: { file, inner, refused, locked }
   const editable = box && /\.(zip|7z|cbz|cb7)$/i.test(box.file) && !box.locked;
-  const load = (d) => d.items.map((i) => { if (box && i.dir) weights.set(i.path, i.size); return { ...i, type: typeOf(i) }; });
+  // Vienen ya en orden, y `n` lo recuerda: así ordenar por nombre es comparar números.
+  const load = (d) => {
+    const at = `${d.path.replace(/\\+$/, "")}\\`;
+    const all = d.items.map(([name, marks, size, mtime_ms], n) => ({ name, path: at + name, dir: !!(marks & 1), hidden: !!(marks & 2), own: !!(marks & 4), size, mtime_ms, n }));
+    if (box) for (const i of all) if (i.dir) weights.set(i.path, i.size);
+    return all;
+  };
   let items = load(data);
   let found = null; // resultados de buscar en las subcarpetas
   let searchTurn = 0;
@@ -850,15 +859,15 @@ function explorer(tab, data, pick) {
   const weightText = (it) => (!it.dir ? size(it.size) : !weights.has(it.path) ? "" : weights.get(it.path) == null ? tr("Calculando") : size(weights.get(it.path)));
 
   // Windows no conoce las carpetas de dentro de un comprimido: se les pone la nuestra.
-  const symbol = (it) => (box && it.dir ? folderIcon() : fileIcon(it.path, it.dir));
+  const symbol = (it) => (box && it.dir ? folderIcon() : fileIcon(it.path, it.dir, it.own));
   function cell(i) {
     const it = shown[i];
     const grid = look.view === "cuadricula";
-    const picture = grid ? h("img", { className: "mini", alt: "", draggable: false, src: thumb("t", 256, it.path), onerror: (e) => e.target.replaceWith(symbol(it)) }) : symbol(it);
+    const picture = grid ? later(symbol(it), thumb("t", 256, it.path), "mini") : symbol(it);
     const where = found && parentOf(it.path).slice(data.path.replace(/\\+$/, "").length + 1);
     const el = h("div", { className: `${grid ? "ficha-mini" : "archivo"}${it.hidden ? " oculto" : ""}`, role: "option", title: found ? it.path : it.name, "data-drop": it.dir && (!box || editable) && it.path, "data-archive": it.dir && editable && box.file },
       picture, h("span", { className: "nombre" }, it.name, where && h("span", { className: "tenue" }, tr`  en ${where}`)),
-      !grid && [h("span", { className: "d", title: short.format(it.mtime_ms) }, ago(it.mtime_ms)), h("span", { className: "d clase" }, it.type), h("span", { className: "d tam" }, weightText(it))]);
+      !grid && [h("span", { className: "d", title: short.format(it.mtime_ms) }, ago(it.mtime_ms)), h("span", { className: "d clase" }, typeOf(it)), h("span", { className: "d tam" }, weightText(it))]);
     el.dataset.i = i;
     return el;
   }
@@ -908,7 +917,7 @@ function explorer(tab, data, pick) {
     const group = sel.length ? sel : shown;
     const loose = group.filter((i) => !i.dir);
     const facts = it
-      ? [[tr("Tipo"), it.type], [tr("Tamaño"), weightText(it) || h("button", { className: "boton", onclick: () => weigh([it]) }, tr("Calcular"))], [tr("Modificado"), short.format(it.mtime_ms)], [tr("Ubicación"), parentOf(it.path) ?? data.path]]
+      ? [[tr("Tipo"), typeOf(it)], [tr("Tamaño"), weightText(it) || h("button", { className: "boton", onclick: () => weigh([it]) }, tr("Calcular"))], [tr("Modificado"), short.format(it.mtime_ms)], [tr("Ubicación"), parentOf(it.path) ?? data.path]]
       : [[tr("Carpetas"), num(group.length - loose.length)], [tr("Archivos"), num(loose.length)], [tr("Tamaño"), size(sum(loose))]];
     side.replaceChildren(
       ...(it ? [h("div", { className: "marco" }, h("img", { alt: "", src: thumb("t", 256, it.path), onerror: (e) => e.target.replaceWith(it.dir ? folderIcon() : glyph("documento")) }))] : []),
@@ -918,8 +927,10 @@ function explorer(tab, data, pick) {
   function refresh() {
     const q = found ? "" : filter.value.toLowerCase();
     const { col, up } = look.sort;
-    const by = col === "name" || col === "type" ? (a, b) => byName(a[col], b[col]) : col === "size" ? (a, b) => (weight(a) ?? -1) - (weight(b) ?? -1) : (a, b) => a[col] - b[col];
-    shown = (found ?? items).filter((i) => i.name.toLowerCase().includes(q)).sort((a, b) => b.dir - a.dir || (up ? 1 : -1) * by(a, b) || byName(a.name, b.name));
+    const names = found ? (a, b) => byName(a.name, b.name) : (a, b) => a.n - b.n;
+    if (col === "type") for (const i of found ?? items) i.type = typeOf(i);
+    const by = col === "name" ? names : col === "type" ? (a, b) => (a.type === b.type ? 0 : byName(a.type, b.type)) : col === "size" ? (a, b) => (weight(a) ?? -1) - (weight(b) ?? -1) : (a, b) => a[col] - b[col];
+    shown = (found ?? items).filter((i) => !q || i.name.toLowerCase().includes(q)).sort((a, b) => b.dir - a.dir || (up ? 1 : -1) * by(a, b) || names(a, b));
     chosen.clear();
     cells.clear();
     cursor = anchor = -1;
@@ -939,7 +950,7 @@ function explorer(tab, data, pick) {
     const y = list.scrollTop;
     refresh();
     list.scrollTop = y;
-    shown.forEach((it, i) => { if (keep.has(it.path.toLowerCase())) { chosen.add(i); cursor = anchor = i; } });
+    if (keep.size) shown.forEach((it, i) => { if (keep.has(it.path.toLowerCase())) { chosen.add(i); cursor = anchor = i; } });
     if (also && cursor >= 0) reveal(cursor);
     changed();
   }
@@ -970,7 +981,7 @@ function explorer(tab, data, pick) {
     }
     const result = await invoke("search", { root: data.path, text }).catch((e) => (toast(e), []));
     if (turn !== searchTurn) return;
-    found = load({ items: result });
+    found = result;
     notice.replaceChildren(h("span", {}, tr`${plural(result.length, tr("resultado"), tr("resultados"))} de «${text}» en ${label(data.path)} y sus subcarpetas${result.length >= 5000 ? tr(". Hay más: afina la búsqueda") : ""}`),
       h("button", { className: "boton", onclick: () => { filter.value = ""; endSearch(); refresh(); } }, tr("Volver a la carpeta")));
     quiet ? repaint() : refresh();
@@ -1851,7 +1862,7 @@ function generalSettings(tab, now, reload) {
       now.stay && line(tr("Tener el icono siempre a la vista"), tr("Windows esconde los iconos nuevos tras la flecha del reloj."), h("button", { className: "boton", onclick: openPage("iconos") }, tr("Elegir iconos")))),
     card(tr("En lugar del Explorador"),
       toggle("folders", tr("Abrir las carpetas y Win+E con ReFile"), !f.able && !f.open ? tr("Solo con la versión instalada: si el portable se moviera o se borrara, Windows no podría abrir carpetas.")
-        : f.other && !f.open ? tr`Ahora las abre ${f.other}. Para usar ReFile, quítaselo antes en sus ajustes.` : tr("También la papelera y «Este equipo» del escritorio. El Explorador sigue en tu PC: al apagarlo aquí o desinstalar ReFile, todo vuelve a él."),
+        : f.other && !f.open ? tr`Ahora las abre ${f.other}. Para usar ReFile, quítaselo antes en sus ajustes.` : tr("También la papelera y «Este equipo» del escritorio. El Explorador sigue en tu PC: al apagarlo aquí o desinstalar ReFile, todo vuelve a él. Si ReFile se queda junto al reloj, guarda una ventana preparada para abrir al momento, que ocupa unos 70 MB."),
       f.open, set("set_folders", tr("Windows abrirá las carpetas con ReFile"), tr("Las carpetas vuelven al Explorador de Windows")), !f.open && (!f.able || !!f.other)),
       toggle("menu", tr("«Abrir con ReFile» en el clic derecho"), tr("Sale al pulsar «Mostrar más opciones», o con Mayús y clic derecho. En el primer menú, Windows 11 solo admite programas con certificado."), f.menu, set("set_folder_menu", tr("Añadido al clic derecho del Explorador"), tr("Quitado del clic derecho del Explorador")))),
   ];

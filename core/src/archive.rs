@@ -246,7 +246,7 @@ impl Opened {
             dir,
             size,
             mtime_ms: time.map_or(0, |t| DateTime::<Local>::from(t).timestamp_millis()),
-            hidden: false,
+            own: false, hidden: false,
         }
     }
 
