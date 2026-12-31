@@ -22,35 +22,63 @@ use tauri::{AppHandle, Emitter, Manager};
 pub const HIDDEN: &str = "--segundo-plano";
 
 /// Enseña la ventana, creándola si hace falta: cerrada no existe, y así no gasta memoria.
+/// Nace tapada y la destapa `reveal` cuando la interfaz ya ha pintado: si no, se vería un rato transparente.
 pub fn show(app: &AppHandle) {
     let app = app.clone();
     // En otro hilo: crear una ventana dentro de un evento bloquea la aplicación en Windows.
     std::thread::spawn(move || {
+        let core = app.state::<Arc<Core>>();
         if let Some(w) = app.get_webview_window("main") {
+            if !core.painted.load(Ordering::Relaxed) {
+                return; // se está abriendo: ya se enseñará
+            }
             let _ = w.unminimize().and_then(|()| w.show()).and_then(|()| w.set_focus());
         } else if let Some(c) = app.config().app.windows.first() {
             // Con su tema desde el principio, para que no parpadee al abrir.
-            let theme = app.state::<Arc<Core>>().settings.lock().theme;
+            let theme = core.settings.lock().theme;
+            core.painted.store(false, Ordering::Relaxed);
             let made = tauri::WebviewWindowBuilder::from_config(&app, c).and_then(|b| {
-                let b = b.theme(theme.into());
-                // Las pruebas, fuera de la pantalla y sin foco: el usuario puede estar usando el PC.
-                if crate::unseen() {
-                    let w = b.visible(false).focused(false).skip_taskbar(true).build()?;
-                    shell::show_far_away(w.hwnd()?.0 as isize);
-                    Ok(w)
-                } else {
-                    b.build()
-                }
+                b.theme(theme.into()).visible(false).focused(!crate::unseen()).skip_taskbar(crate::unseen()).build()
             });
             if let Ok(h) = made.and_then(|w| w.hwnd()) {
                 let h = h.0 as isize;
                 let _ = app.run_on_main_thread(move || {
                     shell::hush_autoplay(h);
-                    shell::refresh_backdrop(h); // recién creada también puede salir con el fondo del otro tema
+                    // Abierta pero tapada, y no oculta: una ventana oculta no pinta nada.
+                    shell::cloak(h, true);
+                    shell::show_quietly(h);
                 });
             }
+            // Si la interfaz fallara al arrancar, que al menos haya una ventana que cerrar.
+            std::thread::sleep(Duration::from_secs(4));
+            reveal(&app);
         }
     });
+}
+
+fn reveal(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    if app.state::<Arc<Core>>().painted.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let Ok(h) = w.hwnd().map(|h| h.0 as isize) else { return };
+    let _ = app.run_on_main_thread(move || {
+        shell::refresh_backdrop(h); // recién creada también puede salir con el fondo del otro tema
+        // Las pruebas, fuera de la pantalla y sin foco: el usuario puede estar usando el PC.
+        if crate::unseen() {
+            shell::show_far_away(h);
+            shell::cloak(h, false);
+        } else {
+            shell::cloak(h, false);
+            let _ = w.show().and_then(|()| w.set_focus());
+        }
+    });
+}
+
+/// La interfaz ya tiene algo pintado.
+#[tauri::command]
+pub async fn ready(app: AppHandle) {
+    reveal(&app);
 }
 
 /// Han vuelto a abrir el programa. Si en el disco hay ya una versión más nueva que la que está en

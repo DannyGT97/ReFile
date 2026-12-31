@@ -342,6 +342,21 @@ pub fn recycle(paths: &[PathBuf]) -> Result<(), String> {
     }
 }
 
+/// Tapa o destapa una ventana: tapada está abierta y pinta, pero no se ve ni se puede pulsar.
+pub fn cloak(window: isize, on: bool) {
+    use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
+    let on = windows::core::BOOL::from(on);
+    // SAFETY: ventana de este proceso; el valor vive durante la llamada y se pasa con su tamaño.
+    let _ = unsafe { DwmSetWindowAttribute(HWND(window as _), DWMWA_CLOAK, (&raw const on).cast(), size_of_val(&on) as u32) };
+}
+
+/// Abre una ventana donde está, sin quitarle el foco a nadie.
+pub fn show_quietly(window: isize) {
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    // SAFETY: es la ventana recién creada por este proceso.
+    let _ = unsafe { SetWindowPos(HWND(window as _), None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW) };
+}
+
 /// Rehace el fondo translúcido. Al cambiar de tema, Windows deja puesto el del tema anterior y los
 /// colores de la página quedan encima del que no es.
 pub fn refresh_backdrop(window: isize) {

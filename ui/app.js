@@ -222,13 +222,15 @@ listen("devuelto", returned);
 async function visitBound() {
   for (const p of await invoke("bound")) {
     const loc = p.type === "dir" ? dir(p.path) : { type: p.type };
-    const open = tabs.find((t) => !t.second && (p.type === "dir" ? t.loc?.type === "dir" && sameDir(t.loc.path, p.path) : t.loc?.type === p.type));
+    const open = tabs.find((t) => !t.second && !t.asleep?.second && (p.type === "dir" ? t.loc?.type === "dir" && sameDir(t.loc.path, p.path) : t.loc?.type === p.type));
     const tab = open ?? (await newTab(loc));
-    if (open) activate(open);
+    if (open) { activate(open); await open.waking; }
     if (p.pick) tab.update?.([p.pick]);
   }
 }
-listen("ir", visitBound);
+let started;
+const starting = new Promise((r) => (started = r));
+const hearing = listen("ir", () => starting.then(visitBound));
 // Los fallos de la interfaz también quedan en el registro.
 addEventListener("error", (e) => invoke("note", { text: `${e.message} (${e.filename}:${e.lineno})` }));
 addEventListener("unhandledrejection", (e) => invoke("note", { text: String(e.reason?.stack ?? e.reason) }));
@@ -262,11 +264,27 @@ function activate(pane) {
   for (const t of tabs) t.box.hidden = t !== top(pane);
   chrome();
   active.node.querySelector(".lista")?.focus();
+  if (top(pane).asleep) wake(top(pane));
 }
+/** Una pestaña de la última vez: se ve su nombre, pero no se lee hasta que se pulsa. */
+function sleepingTab(loc, second) {
+  const tab = makePane();
+  tab.box = h("div", { className: "hojas", hidden: true }, tab.node);
+  Object.assign(tab, { loc, asleep: { loc, second } }, nameOf(loc));
+  tabs.push(tab);
+  $("main").append(tab.box);
+}
+function wake(tab) {
+  const { loc, second } = tab.asleep;
+  tab.asleep = tab.loc = null; // como una recién abierta: si ya no existe, acaba en Inicio
+  tab.waking = go(tab, loc).then(() => second && split(tab, second));
+}
+const nameOf = (loc) => loc.type === "dir" ? { title: label(loc.path), glyph: "carpeta" }
+  : { home: { title: tr("Inicio"), glyph: "casa" }, points: { title: tr("Puntos de restauración"), glyph: "reloj" }, rules: { title: tr("Reglas"), glyph: "reglas" }, bin: { title: tr("Papelera"), glyph: "papelera" }, settings: { title: tr("Ajustes"), glyph: "ajustes" } }[loc.type];
 function closeTab(pane) {
   const tab = top(pane);
   const i = tabs.indexOf(tab);
-  if (tab.loc) closed.push({ loc: tab.loc, second: tab.second?.loc, at: i });
+  if (tab.loc) closed.push({ loc: tab.loc, second: tab.second?.loc ?? tab.asleep?.second, at: i });
   tabs.splice(i, 1);
   tab.box.remove();
   if (!tabs.length) { newTab(HOME); return win.close(); }
@@ -295,6 +313,7 @@ async function duplicate(pane) {
   const tab = await newTab(from.loc, tabs.indexOf(from) + 1);
   copy(from, tab);
   if (from.second) { await split(tab, from.second.loc); copy(from.second, tab.second); }
+  else if (from.asleep?.second) await split(tab, from.asleep.second);
   chrome();
 }
 async function split(tab, loc) {
@@ -394,6 +413,7 @@ async function go(tab, loc, mode, pick) {
     if (!tab.loc && loc.type !== "home") return go(tab, HOME);
     return false;
   }
+  tab.asleep = null;
   if (loc.type === "dir") loc = dir(data.path);
   if (loc.type === "usage") loc = usageOf(loc.path, data.view.path);
   if (!mode && tab.loc && !same(tab.loc, loc)) { tab.back.push(tab.loc); tab.fwd = []; }
@@ -517,7 +537,7 @@ function keepSession() {
   sessionTimer = setTimeout(() => {
     // Medir o comparar un disco entero al abrir sería una mala sorpresa: se guarda su carpeta.
     const calm = (l) => (l && !["usage", "repeated"].includes(l.type) ? l : l ? dir(l.path) : null);
-    const session = { tabs: tabs.filter((t) => t.loc).map((t) => ({ loc: calm(t.loc), second: calm(t.second?.loc) })), active: tabs.indexOf(top(active)) };
+    const session = { tabs: tabs.filter((t) => t.loc).map((t) => ({ loc: calm(t.loc), second: calm(t.second?.loc ?? t.asleep?.second) })), active: tabs.indexOf(top(active)) };
     const text = JSON.stringify(session);
     if (text !== sessionText) { sessionText = text; invoke("save_session", { session }).catch(() => {}); }
   }, 300);
@@ -1829,7 +1849,7 @@ function generalSettings(tab, now, reload) {
       toggle("folders", tr("Abrir las carpetas y Win+E con ReFile"), !f.able && !f.open ? tr("Solo con la versión instalada: si el portable se moviera o se borrara, Windows no podría abrir carpetas.")
         : f.other && !f.open ? tr`Ahora las abre ${f.other}. Para usar ReFile, quítaselo antes en sus ajustes.` : tr("También la papelera y «Este equipo» del escritorio. El Explorador sigue en tu PC: al apagarlo aquí o desinstalar ReFile, todo vuelve a él."),
       f.open, set("set_folders", tr("Windows abrirá las carpetas con ReFile"), tr("Las carpetas vuelven al Explorador de Windows")), !f.open && (!f.able || !!f.other)),
-      toggle("menu", tr("«Abrir con ReFile» en el clic derecho"), tr("En las carpetas del Explorador, dentro de «Mostrar más opciones»."), f.menu, set("set_folder_menu", tr("Añadido al clic derecho del Explorador"), tr("Quitado del clic derecho del Explorador")))),
+      toggle("menu", tr("«Abrir con ReFile» en el clic derecho"), tr("Sale al pulsar «Mostrar más opciones», o con Mayús y clic derecho. En el primer menú, Windows 11 solo admite programas con certificado."), f.menu, set("set_folder_menu", tr("Añadido al clic derecho del Explorador"), tr("Quitado del clic derecho del Explorador")))),
   ];
 }
 
@@ -1951,12 +1971,30 @@ document.addEventListener("keydown", (e) => {
   if (act || nth) { e.preventDefault(); act ? act() : activate(nth); }
 });
 
-const start = await sidebar();
-// Se vuelven a abrir las pestañas de la última vez; si no hay, la primera carpeta anclada.
+// La ventana no se enseña hasta que hay algo que ver; si un disco tarda en despertar, no se le espera.
+const atMost = (ms, work) => Promise.race([work, new Promise((r) => setTimeout(r, ms))]);
+const side = sidebar();
+const [{ session }] = await Promise.all([invoke("get_settings"), hearing, atMost(200, side)]);
+// Vuelven las pestañas de la última vez; si no hay, la primera carpeta anclada. Lo que se haya pedido
+// ver va lo primero: las demás se leen al pulsarlas.
 const valid = (l) => l && (l.type === "dir" ? typeof l.path === "string" : ["home", "points", "rules", "bin", "settings"].includes(l.type));
-const { session } = await invoke("get_settings");
 const saved = (Array.isArray(session?.tabs) ? session.tabs : []).filter((t) => valid(t?.loc)).slice(0, 50);
-for (const t of saved) { const tab = await newTab(t.loc); if (valid(t.second)) await split(tab, t.second); }
-if (!tabs.length) await newTab(start.folders.length ? dir(start.folders[0].path) : HOME);
-else activate(tabs[session.active] ?? tabs[0]);
-visitBound();
+for (const t of saved) sleepingTab(t.loc, valid(t.second) ? t.second : null);
+const first = (async () => {
+  await visitBound();
+  if (active) return;
+  if (tabs.length) { activate(tabs[session.active] ?? tabs[0]); return active.waking; }
+  const { folders } = await side;
+  await newTab(folders.length ? dir(folders[0].path) : HOME);
+})();
+await atMost(400, first);
+// Pintado de verdad en la ventana, que la primera vez tarda bastante más que montar la página.
+const painted = new Promise((r) => new PerformanceObserver((l) => l.getEntriesByName("first-contentful-paint").length && r()).observe({ type: "paint", buffered: true }));
+const frame = () => new Promise(requestAnimationFrame);
+await atMost(700, painted.then(frame).then(frame));
+invoke("ready");
+first.finally(started);
+// Los nombres de las carpetas conocidas llegan con el lateral.
+await side;
+for (const t of panes()) if (t.loc?.type === "dir") t.title = label(t.loc.path);
+if (active) chrome();

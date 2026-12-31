@@ -60,6 +60,8 @@ struct Core {
     updates: updates::Updates,
     /// Sitios que hay que enseñar al abrir la ventana: los pide un aviso o Windows.
     bound: Mutex<Vec<folders::Place>>,
+    /// La ventana ya tiene algo que enseñar.
+    painted: AtomicBool,
     /// Arrancó sin ventana, con Windows.
     hidden: bool,
 }
@@ -928,7 +930,7 @@ fn main() {
     let settings = Mutex::new(settings);
     let hidden = std::env::args().any(|a| a == background::HIDDEN);
     let core = Core {
-        settings, hidden, updates: Default::default(), bound: Mutex::new(bound),
+        settings, hidden, updates: Default::default(), bound: Mutex::new(bound), painted: AtomicBool::new(false),
         store: Store::open(dir).expect("no se puede crear la carpeta de datos"), guard,
         cancel: AtomicBool::new(false), busy: Mutex::new(()), plan: Mutex::new(None),
         auto: Mutex::new(auto), watched: Mutex::default(), paused: AtomicBool::new(false), history: Mutex::default(), shelf: Shelf::default(), usage: Mutex::default(), measuring: AtomicBool::new(false), discs: Mutex::default(), reading: AtomicBool::new(false), searching: Mutex::default(), started: Instant::now(), since: std::time::SystemTime::now(),
@@ -978,7 +980,7 @@ fn main() {
         })
         .manage(Arc::new(core))
         .invoke_handler(tauri::generate_handler![
-            places, list_dir, open_path, reveal, new_folder, rename, recycle, clip_files, paste, transfer_to, taken, drag_out, bin_list, bin_restore, bin_erase, undo, search, stop_search, measure, stamps, read_text, properties, open_with, terminal, unlock, extract, peek_inside, compress, usage, usage_known, usage_tick, usage_forget, archive_remove, archive_rename, archive_add, mount, eject, repeated, recycle_spares, analyze, apply, cancel, checkpoints, restore_chain, restore, discard, get_rules, pick_folder, background::get_settings, background::set_stay, background::set_remember, background::save_session, background::pin, background::set_autostart, background::open_page, folders::folders_state, folders::set_folders, folders::set_folder_menu, background::set_updates, background::set_notify, background::note, background::open_log, background::undo_tidied, background::bound, background::set_theme, background::set_language, background::language, updates::update_state, updates::update_check, updates::update_install, default_rules, save_rules
+            places, list_dir, open_path, reveal, new_folder, rename, recycle, clip_files, paste, transfer_to, taken, drag_out, bin_list, bin_restore, bin_erase, undo, search, stop_search, measure, stamps, read_text, properties, open_with, terminal, unlock, extract, peek_inside, compress, usage, usage_known, usage_tick, usage_forget, archive_remove, archive_rename, archive_add, mount, eject, repeated, recycle_spares, analyze, apply, cancel, checkpoints, restore_chain, restore, discard, get_rules, pick_folder, background::get_settings, background::set_stay, background::set_remember, background::save_session, background::pin, background::set_autostart, background::open_page, folders::folders_state, folders::set_folders, folders::set_folder_menu, background::set_updates, background::set_notify, background::note, background::open_log, background::undo_tidied, background::bound, background::ready, background::set_theme, background::set_language, background::language, updates::update_state, updates::update_check, updates::update_install, default_rules, save_rules
         ])
         .setup(move |app| {
             let temp = app.state::<Arc<Core>>().temp();

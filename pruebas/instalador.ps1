@@ -51,6 +51,9 @@ Add-Type -Namespace Prueba -Name Shell -MemberDefinition @"
 [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr ILCreateFromPathW(string path);
 [DllImport("shell32.dll")] public static extern int SHOpenFolderAndSelectItems(IntPtr folder, uint n, IntPtr items, uint flags);
 [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+[DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr w, int what, out int value, int size);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr w);
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 "@
 
 Confirm-That "apagado de serie" (-not (Test-Path $orden))
@@ -63,6 +66,11 @@ $es = '*`[Windows *`]*>>*assembly*'
 $v = Get-Shown $es; Write-Host "      carpeta: $v"
 Confirm-That "una carpeta se abre en ReFile" ($v -like $es)
 Confirm-That "y no en el Explorador" ((Get-Explorers).Count -eq 0)
+# Nace tapada mientras pinta (14 = DWMWA_CLOAKED): hay que ver que se destapa y coge el foco.
+$w = (Get-Process refile | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle
+$tapada = 1; [void][Prueba.Shell]::DwmGetWindowAttribute($w, 14, [ref]$tapada, 4)
+Confirm-That "la ventana se ve" ($tapada -eq 0 -and [Prueba.Shell]::IsWindowVisible($w))
+Write-Host "      delante: $([Prueba.Shell]::GetForegroundWindow() -eq $w)"
 
 Close-All
 Start-Process "C:\"
