@@ -1,6 +1,6 @@
-<p align="center"><a href="README.md">Castellano</a> · <b>English</b></p>
+<p align="center"><a href="../../README.md">Castellano</a> · <b>English</b> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.it.md">Italiano</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a></p>
 
-<p align="center"><img src="docs/logo.png" width="128" alt="ReFile"></p>
+<p align="center"><img src="../logo.png" width="128" alt="ReFile"></p>
 
 <h1 align="center">ReFile</h1>
 
@@ -15,7 +15,7 @@
   </tr>
 </table>
 
-![The explorer with a sample folder open](docs/explorador-en.png)
+![The explorer with a sample folder open](../explorador-en.png)
 
 - **Tidies by your rules.** Each folder has its own, and new files can be filed as they arrive.
 - **Everything can be undone.** Every clean-up leaves a restore point, and ReFile never deletes or overwrites your files on its own.
@@ -71,7 +71,7 @@ Measured on an Intel i5-13500, from one NVMe drive to another. For File Explorer
 
 ## What it does
 
-![Proposal for tidying a folder](docs/propuesta-en.png)
+![Proposal for tidying a folder](../propuesta-en.png)
 
 - **Tidy folders.** You see a proposal first: what moves, where to, and what stays. Nothing is touched until you accept.
 - **Rules per folder**, by extension, text in the name, age or size, with destinations such as `Pictures/{year}`.
@@ -85,7 +85,7 @@ Measured on an Intel i5-13500, from one NVMe drive to another. For File Explorer
 - **Disk usage** as a colored map, and duplicate files.
 - **Updates** from this repository's releases, accepted only if they carry the author's signature.
 
-![Colored map of what each folder uses](docs/uso-del-disco-en.png)
+![Colored map of what each folder uses](../uso-del-disco-en.png)
 
 ## Limits
 
@@ -126,7 +126,7 @@ The code and its comments are in Spanish. The interface is inspired by [RustyFil
 
 ## License
 
-© 2026 [DannyGT97](https://github.com/DannyGT97). ReFile is free software under the [GPL v3](LICENSE) and the additional terms in [NOTICE](NOTICE).
+© 2026 [DannyGT97](https://github.com/DannyGT97). ReFile is free software under the [GPL v3](../../LICENSE) and the additional terms in [NOTICE](../../NOTICE).
 
 You may use, modify and share it. If you share ReFile or something based on it, you must publish the code under the same license, say that it is a modified version if you changed it, and keep this notice in the code and in the legal notices the program shows:
 

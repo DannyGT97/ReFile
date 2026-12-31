@@ -1,0 +1,133 @@
+<p align="center"><a href="../../README.md">Castellano</a> · <a href="README.en.md">English</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.fr.md">Français</a> · <b>Deutsch</b> · <a href="README.it.md">Italiano</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a></p>
+
+<p align="center"><img src="../logo.png" width="128" alt="ReFile"></p>
+
+<h1 align="center">ReFile</h1>
+
+<p align="center"><b>Ein Explorer, der deine Ordner aufräumt und alles wieder zurückstellen kann.</b><br>Tabs, zwei Bereiche, Archive, die sich wie Ordner öffnen, und Vorschau mit der <kbd>Leertaste</kbd>.<br>Für Windows 11, geschrieben in Rust.</p>
+
+<table align="center">
+  <tr>
+    <td align="center" width="25%"><h3>8×</h3>schneller beim Kopieren von 10.000 kleinen Dateien<br><sub>1,37 s; Datei-Explorer: 11,3 s</sub></td>
+    <td align="center" width="25%"><h3>1,3 s</h3>bis ein Download in seinem Ordner liegt<br><sub>nachdem der Browser fertig ist</sub></td>
+    <td align="center" width="25%"><h3>9 MB</h3>Speicher neben der Uhr, ohne Fenster<br><sub>während deine Ordner überwacht werden</sub></td>
+    <td align="center" width="25%"><h3>0</h3>Dateien ohne deinen Auftrag gelöscht<br><sub>Quarantäne, Papierkorb und Rückgängig</sub></td>
+  </tr>
+</table>
+
+![Der Explorer mit einem geöffneten Beispielordner](../explorador-en.png)
+
+- **Räumt nach deinen Regeln auf.** Jeder Ordner hat eigene, und neue Dateien können gleich beim Eintreffen einsortiert werden.
+- **Alles lässt sich rückgängig machen.** Jedes Aufräumen hinterlässt einen Wiederherstellungspunkt, und ReFile löscht oder überschreibt deine Dateien nie von sich aus.
+- **Kopiert bis zu 8-mal schneller als Windows**, wenn es viele kleine Dateien sind.
+- **Deine Dateien bleiben auf deinem PC.** Kein Konto, keine Cloud, keine Telemetrie. Das Internet wird nur genutzt, um auf GitHub nach neuen Versionen zu suchen, und das lässt sich abschalten.
+
+> **Erste Version.** Sie ist neu: Wenn etwas nicht wie erwartet funktioniert, eröffne bitte ein [Issue](https://github.com/DannyGT97/ReFile/issues).
+
+Das Programm gibt es auf Englisch und Spanisch, noch nicht auf Deutsch.
+
+## Herunterladen
+
+Unter [Releases](https://github.com/DannyGT97/ReFile/releases/latest), für Windows 11 mit 64 Bit:
+
+| Datei | Für wen |
+|---|---|
+| `ReFile-installer.exe` | Empfohlen. Das Installationsprogramm: nur für dein Benutzerkonto, ohne Administratorrechte |
+| `ReFile-portable.exe` | Eine einzelne Datei, die ohne Installation läuft. Lege sie in einen festen Ordner, bevor du „Start with Windows“ einschaltest |
+
+Beide aktualisieren sich gleich und speichern Einstellungen, Regeln und Wiederherstellungspunkte in `%LOCALAPPDATA%\ReFile-datos`. Beim Deinstallieren bleibt dieser Ordner erhalten, weil in der Quarantäne Dateien von dir liegen können.
+
+Das Programm ist nicht mit einem kostenpflichtigen Zertifikat signiert, deshalb kann Windows beim ersten Mal vor einem unbekannten Herausgeber warnen.
+
+## Vergleich mit dem Datei-Explorer
+
+### Kopiergeschwindigkeit
+
+| Kopie | Datei-Explorer | robocopy (8 Threads) | ReFile | Gegenüber dem Datei-Explorer |
+|---|---:|---:|---:|---:|
+| 10.000 Dateien mit 4 KB | 11,3 s | 3,6 s | **1,37 s** | 8,2-mal schneller |
+| Eine Datei mit 4,3 GB | 2,11 s | 1,56 s | **1,44 s** | 1,5-mal schneller |
+
+Gemessen auf einem Intel i5-13500, von einem NVMe-Laufwerk auf ein anderes. Für den Datei-Explorer wurde die Windows-Kopierfunktion mit demselben Fortschrittsfenster verwendet. Die Ergebnisse stammen von einem einzigen Computer: Auf einer Festplatte oder einem USB-Stick kann der Unterschied viel kleiner sein. Das Öffnen von Ordnern, Suchen, Löschen und Entpacken wurde nicht verglichen.
+
+### Funktionen
+
+| | Datei-Explorer | ReFile |
+|---|:---:|:---:|
+| Tabs, Rückgängig, Papierkorb, Miniaturansichten | Ja | Ja |
+| Zwei Bereiche im selben Tab | Nein | Ja |
+| Ordner nach Regeln aufräumen | Nein | Ja |
+| Downloads automatisch einsortieren | Nein | Ja |
+| Zurück zum Stand vor dem Aufräumen | Nein | Ja |
+| Karte der Speicherbelegung | Nein | Ja |
+| Doppelte Dateien finden | Nein | Ja |
+| Ordnergrößen in der Liste | Nein | Ja, auf Wunsch |
+| Viele Dateien mit Vorschau umbenennen | Nein | Ja |
+| In einem ZIP hinzufügen, entfernen und umbenennen | Ja | Ja, auch rückgängig |
+| Dasselbe in einem 7z | Nein | Ja |
+| Netzwerkordner, OneDrive und Handys | Ja | Keine eigene Integration |
+| Dateien in andere Programme ziehen | Ja | Ja |
+| Listen- und Spaltenansicht | Ja | Noch nicht |
+
+## Was es kann
+
+![Vorschlag zum Aufräumen eines Ordners](../propuesta-en.png)
+
+- **Ordner aufräumen.** Zuerst siehst du einen Vorschlag: was wohin kommt und was bleibt. Nichts wird angefasst, bis du zustimmst.
+- **Regeln pro Ordner**, nach Endung, Text im Namen, Alter oder Größe, mit Zielen wie `Pictures/{year}`.
+- **Automatisches Aufräumen.** Ein fertiger Download wird etwa eine Sekunde später einsortiert. Wenn du ReFile gerade nicht vor dir hast, meldet es eine Windows-Benachrichtigung mit Knopf zum Rückgängigmachen.
+- **Wiederherstellungspunkte**, auf Wunsch mit geprüfter Sicherung auf einem anderen Laufwerk, bevor etwas verschoben wird.
+- **Projekte und Programme bleiben unberührt.** Ein Ordner mit `.git`, `package.json` oder `.dll`-Dateien wird zum Beispiel nie zerlegt.
+- **Explorer** mit Tabs, zwei Bereichen, Vorschau mit der Leertaste, Suche in Unterordnern und Umbenennen im Stapel.
+- **Namenskonflikte:** beide behalten, ersetzen oder überspringen. Ersetztes landet im Papierkorb.
+- **Papierkorb** in ReFile: ansehen, wiederherstellen, endgültig löschen oder leeren.
+- **Archive wie Ordner:** ZIP, 7z, RAR und TAR. ZIP und 7z lassen sich ohne Entpacken ändern.
+- **Speicherbelegung** als farbige Karte und doppelte Dateien.
+- **Updates** aus den Releases dieses Repositorys, nur mit der Signatur des Autors.
+
+![Farbige Karte mit dem Platzbedarf jedes Ordners](../uso-del-disco-en.png)
+
+## Grenzen
+
+- Es räumt nur Ordner auf lokalen **NTFS**-Laufwerken auf, weil das Zurücksetzen davon abhängt. Sonst funktioniert es als Explorer.
+- Es weigert sich, Windows-Ordner, Programmordner und das Stammverzeichnis deines Benutzerordners aufzuräumen.
+- `{year}` und `{month}` stammen vom Änderungsdatum, nicht vom Aufnahmedatum eines Fotos.
+- Ein Wiederherstellungspunkt ist keine Sicherung: Fällt das Laufwerk aus und es gibt keine vorherige Kopie auf einem anderen, lässt sich nichts zurückholen.
+
+## Sicherheit
+
+- Ein Archiv kann nicht außerhalb seines Ordners schreiben, keine Verknüpfungen einschmuggeln und nicht mehr Platz belegen, als es angibt.
+- Entpacktes und aus einer heruntergeladenen ISO Kopiertes behält die Markierung „aus dem Internet heruntergeladen“, durch die Windows vor dem Öffnen warnt.
+- ReFile lädt Bibliotheken und Programme von Windows nur über den vollständigen Pfad, auch wenn in seinem Ordner gleichnamige liegen.
+- Das Symbol einer Verknüpfung wird nicht gezeichnet, wenn dafür ein anderer Computer kontaktiert werden müsste.
+- Updates werden nur mit der Signatur des Autors angenommen.
+
+Wenn du eine Sicherheitslücke findest, eröffne ein [Issue](https://github.com/DannyGT97/ReFile/issues), das nur das erwähnt, ohne Einzelheiten. Ich sage dir dann, wie du sie vertraulich melden kannst.
+
+## Wenn etwas schiefgeht
+
+ReFile führt ein Fehlerprotokoll nur auf deinem PC. Öffne es unter Settings › About › „Open log“. Es kann Namen deiner Dateien enthalten: Prüfe es, bevor du es an ein [Issue](https://github.com/DannyGT97/ReFile/issues) anhängst.
+
+## Kompilieren
+
+Du brauchst Windows 11, [Rust](https://rustup.rs) und die C++-Werkzeuge von Visual Studio.
+
+```powershell
+cargo build --release -p refile --features tauri/custom-protocol
+```
+
+Das Programm liegt danach in `target\release\refile.exe`. Das Kompilieren belegt mehrere GB; `.\limpiar.ps1` löscht alles außer dem Programm. So startest du die Tests:
+
+```powershell
+cargo test --workspace
+```
+
+Code und Kommentare sind auf Spanisch. Die Oberfläche ist von [RustyFiles](https://github.com/gelenmedya/rustyfiles) inspiriert. ReFile ist ein eigenständiges Projekt.
+
+## Lizenz
+
+© 2026 [DannyGT97](https://github.com/DannyGT97). ReFile ist freie Software unter der [GPL v3](../../LICENSE) und den zusätzlichen Bedingungen in [NOTICE](../../NOTICE).
+
+Du darfst es nutzen, ändern und weitergeben. Wenn du ReFile oder etwas darauf Basierendes weitergibst, musst du den Code unter derselben Lizenz veröffentlichen, eine geänderte Fassung als solche kennzeichnen und diesen Hinweis im Code und in den rechtlichen Hinweisen des Programms behalten:
+
+> Based on ReFile by DannyGT97 (https://github.com/DannyGT97/ReFile)

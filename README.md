@@ -1,4 +1,4 @@
-<p align="center"><b>Castellano</b> · <a href="README.en.md">English</a></p>
+<p align="center"><b>Castellano</b> · <a href="docs/readme/README.en.md">English</a> · <a href="docs/readme/README.pt-BR.md">Português (Brasil)</a> · <a href="docs/readme/README.fr.md">Français</a> · <a href="docs/readme/README.de.md">Deutsch</a> · <a href="docs/readme/README.it.md">Italiano</a> · <a href="docs/readme/README.zh-CN.md">简体中文</a> · <a href="docs/readme/README.ja.md">日本語</a></p>
 
 <p align="center"><img src="docs/logo.png" width="128" alt="ReFile"></p>
 
