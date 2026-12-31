@@ -89,7 +89,10 @@ pub fn called_again(app: &AppHandle, args: Vec<String>, cwd: &str) {
     let newer = exe.as_ref().and_then(|e| e.metadata().ok()?.modified().ok()).is_some_and(|m| m > core.since);
     let Some(exe) = exe.filter(|_| newer) else {
         return match folders::asked(&args, Path::new(cwd)) {
-            Some(Asked::Place(p)) => show_at(app, p),
+            Some(Asked::Place(p)) => {
+                folders::listen(app, &p);
+                show_at(app, p);
+            }
             _ => show(app), // lo que no es una carpeta ya se lo ha dado al Explorador el otro proceso
         };
     };

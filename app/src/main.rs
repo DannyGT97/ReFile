@@ -6,6 +6,7 @@ mod background;
 mod folders;
 mod log;
 mod notice;
+mod select;
 mod shell;
 mod updates;
 
@@ -1000,6 +1001,9 @@ fn main() {
                 let _ = shell::set_autostart(true);
             }
             if !hidden {
+                for p in app.state::<Arc<Core>>().bound.lock().iter() {
+                    folders::listen(app.handle(), p);
+                }
                 background::show(app.handle());
             }
             Ok(())

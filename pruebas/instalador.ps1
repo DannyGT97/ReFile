@@ -78,9 +78,17 @@ $es = '*`[*C:*`]*>>*Program Files*'
 $v = Get-Shown $es; Write-Host "      disco: $v"
 Confirm-That "la raíz de un disco también" ($v -like $es)
 
-Close-All
-[void][Prueba.Shell]::SHOpenFolderAndSelectItems([Prueba.Shell]::ILCreateFromPathW("C:\Windows\win.ini"), 0, [IntPtr]::Zero, 0)
-$v = Get-Shown '*`[win.ini*'; Write-Host "      «mostrar en carpeta»: $v | Explorador: $(Get-Explorers)"
+# «Mostrar en carpeta» de otros programas: con ReFile cerrado y, después, con él abierto.
+$es = '*`[win.ini *'
+foreach ($caso in "cerrado", "abierto") {
+    if ($caso -eq "cerrado") { Close-All } else { Start-Process "C:\"; Start-Sleep 6 }
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    [void][Prueba.Shell]::SHOpenFolderAndSelectItems([Prueba.Shell]::ILCreateFromPathW("C:\Windows\win.ini"), 0, [IntPtr]::Zero, 0)
+    Write-Host "      Windows lo da por hecho en $($t.ElapsedMilliseconds) ms"
+    $v = Get-Shown $es
+    if ($v -notlike $es) { Write-Host "      $v" }
+    Confirm-That "«mostrar en carpeta» marca el archivo ($caso)" ($v -like $es -and (Get-Explorers).Count -eq 0)
+}
 
 Close-All
 # Las teclas de verdad: abrir ese sitio por su nombre no pasa por la misma orden.

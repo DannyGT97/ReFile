@@ -225,12 +225,13 @@ async function visitBound() {
     const open = tabs.find((t) => !t.second && !t.asleep?.second && (p.type === "dir" ? t.loc?.type === "dir" && sameDir(t.loc.path, p.path) : t.loc?.type === p.type));
     const tab = open ?? (await newTab(loc));
     if (open) { activate(open); await open.waking; }
-    if (p.pick) tab.update?.([p.pick]);
+    if (p.pick?.length) await tab.update?.(p.pick);
   }
 }
 let started;
-const starting = new Promise((r) => (started = r));
-const hearing = listen("ir", () => starting.then(visitBound));
+// De uno en uno: el archivo que hay que marcar llega cuando su carpeta puede estar aún abriéndose.
+let visiting = new Promise((r) => (started = r));
+const hearing = listen("ir", () => (visiting = visiting.then(visitBound).catch(toast)));
 // Los fallos de la interfaz también quedan en el registro.
 addEventListener("error", (e) => invoke("note", { text: `${e.message} (${e.filename}:${e.lineno})` }));
 addEventListener("unhandledrejection", (e) => invoke("note", { text: String(e.reason?.stack ?? e.reason) }));

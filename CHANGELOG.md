@@ -6,6 +6,7 @@
 - Opens faster: the folder you asked for comes first, and tabs from last time load when you click them.
 - The window no longer shows up see-through while it loads.
 - "Open with ReFile" in File Explorer's right-click menu, optional.
+- "Show in folder" from browsers and other apps opens ReFile with the file selected.
 - ReFile accepts a folder on the command line and opens it in a tab.
 - Disk usage opens at once with the last measurement and updates in the background.
 

@@ -191,7 +191,7 @@ pub fn heal() {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Place {
-    Dir { path: PathBuf, pick: Option<PathBuf> },
+    Dir { path: PathBuf, pick: Vec<PathBuf> },
     Bin,
     Home,
 }
@@ -224,9 +224,21 @@ pub fn asked(args: &[String], cwd: &Path) -> Option<Asked> {
     let path = if text.len() == 2 && text.ends_with(':') { PathBuf::from(format!("{text}\\")) } else { cwd.join(text) };
     let up = path.parent().map(Path::to_path_buf);
     Some(Asked::Place(match up {
-        Some(up) if select || path.is_file() => Place::Dir { path: up, pick: Some(path) },
-        _ => Place::Dir { path, pick: None },
+        Some(up) if select || path.is_file() => Place::Dir { path: up, pick: vec![path] },
+        _ => Place::Dir { path, pick: vec![] },
     }))
+}
+
+/// Si Windows abre las carpetas con ReFile, puede que detrás diga qué archivo hay que marcar.
+pub fn listen(app: &tauri::AppHandle, place: &Place) {
+    if let Place::Dir { path, pick } = place && pick.is_empty() && state().open {
+        let app = app.clone();
+        crate::select::listen(path.clone(), move |pick| {
+            if let Some(up) = pick[0].parent().map(Path::to_path_buf) {
+                crate::background::show_at(&app, Place::Dir { path: up, pick });
+            }
+        });
+    }
 }
 
 /// El Explorador de Windows, por su ruta: con ReFile en su lugar, abrirlo de otro modo volvería aquí.
@@ -306,7 +318,7 @@ mod tests {
         let file = t.path().join("un archivo.txt");
         std::fs::write(&file, "x").unwrap();
         let ask = |a: &str| asked(&["refile.exe".into(), a.into()], t.path());
-        let dir = |p: &Path, pick: Option<&Path>| Some(Asked::Place(Place::Dir { path: p.into(), pick: pick.map(Into::into) }));
+        let dir = |p: &Path, pick: Option<&Path>| Some(Asked::Place(Place::Dir { path: p.into(), pick: pick.map(Into::into).into_iter().collect() }));
         assert_eq!(ask("C:\""), dir(Path::new(r"C:\"), None), "la raíz de un disco");
         assert_eq!(ask(r"C:\"), dir(Path::new(r"C:\"), None));
         assert_eq!(ask(&t.path().display().to_string()), dir(t.path(), None));
