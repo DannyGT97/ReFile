@@ -321,7 +321,7 @@ const same = (a, b) => a?.type === b?.type && a?.path === b?.path && a?.page ===
 const settingsOf = (page) => ({ type: "settings", page });
 const usageOf = (path, at = path) => ({ type: "usage", path, at });
 const repeatedOf = (path) => ({ type: "repeated", path });
-// Pedirlo desde un menú mide de nuevo: lo guardado solo sirve para moverse por el mapa.
+// Pedirlo desde un menú enseña lo último que se midió y, mientras se mira, mide de nuevo por detrás.
 const seeUsage = (tab, path) => go(tab, { ...usageOf(path), fresh: true });
 const seeRepeated = (tab, path) => { repeats.delete(path); return go(tab, repeatedOf(path)); };
 
@@ -379,7 +379,7 @@ async function go(tab, loc, mode, pick) {
   let data;
   const load = {
     dir: () => withKey(() => invoke("list_dir", { path: loc.path })), points: () => invoke("checkpoints"), rules: loadRules, home: () => invoke("places"), bin: () => invoke("bin_list"), settings: () => invoke("get_settings"),
-    usage: () => (loc.fresh || mode === "again" ? (c, a) => busy(tr("Midiendo carpetas"), true, c, a) : invoke)("usage", { root: loc.path, path: loc.at, again: !!loc.fresh || mode === "again" }), repeated: () => findRepeated(loc.path),
+    usage: async () => ((await invoke("usage_known", { root: loc.path })) ? invoke : (c, a) => busy(tr("Midiendo carpetas"), true, c, a))("usage", { root: loc.path, path: loc.at, again: !!loc.fresh || mode === "again" }), repeated: () => findRepeated(loc.path),
   };
   try { data = await load[loc.type](); } catch (e) {
     toast(e);
@@ -1287,7 +1287,7 @@ function usageView(tab, r) {
     addEventListener("mouseup", end);
   } });
 
-  const state = h("span", { className: "tenue estado-uso", title: tr("Se actualiza solo cuando cambia el espacio del disco") }, r.seconds < 90 ? tr("Al día") : tr`Medido hace ${num(Math.round(r.seconds / 60))} min`);
+  const state = h("span", { className: "tenue estado-uso", title: tr("Se actualiza solo cuando cambia el espacio del disco"), "data-measuring": r.measuring }, r.measuring ? tr("Actualizando") : r.seconds < 90 ? tr("Al día") : tr`Medido hace ${num(Math.round(r.seconds / 60))} min`);
   const bar = volume && h("progress", { max: volume.total, value: used, "aria-label": tr("Espacio ocupado") });
   show(tab, tr`Uso de ${label(root)}`, "mapa",
     h("div", { className: "herramientas" }, h("div", { className: "rastro" }, view.trail.map(([path, name], i) => [i > 0 && glyph("flecha"), h("button", { disabled: path === view.path, onclick: () => open(path) }, i ? name : label(root))])),
@@ -1296,21 +1296,28 @@ function usageView(tab, r) {
     r.denied > 0 && !view.id && h("p", { className: "por-que" }, tr`${plural(r.denied, tr("carpeta no se ha podido leer"), tr("carpetas no se han podido leer"))} por permisos.`),
     h("div", { className: "uso" }, left, handle, h("div", { className: "uso-mapa" }, map, legend)), foot);
   Object.assign(tab, { redo, state, turn: r.turn });
+  if (r.measuring) { clearTimeout(soon); soon = setTimeout(watchUsage, 300); }
   pickList(tab.usageList ?? "carpetas");
 }
 
 // El mapa se pone al día solo: lo borrado desaparece enseguida, y si cambia el espacio libre se vuelve a medir.
-setInterval(async () => {
+let soon;
+async function watchUsage() {
+  let working = false;
   if (document.hidden || document.querySelector("dialog[open], .menu")) return;
   for (const p of panes().filter((p) => top(p) === top(active) && p.redo)) {
     const { redo, state } = p;
     const now = await invoke("usage_tick", { root: p.loc.path, path: p.loc.at }).catch(() => null);
     if (!now || p.redo !== redo) continue;
-    if (now.measuring) state.textContent = tr("Actualizando");
+    if (now.measuring) { state.textContent = tr("Actualizando"); state.dataset.measuring = ""; working = true; }
     if (now.turn !== p.turn) await redo();
-    else if (!now.measuring && state.textContent === "Actualizando") state.textContent = tr("Al día");
+    else if (!now.measuring && "measuring" in state.dataset) { state.textContent = tr("Al día"); delete state.dataset.measuring; }
   }
-}, 2000);
+  // Mientras se mide se pregunta más a menudo: el resultado se pinta en cuanto está.
+  clearTimeout(soon);
+  if (working) soon = setTimeout(watchUsage, 300);
+}
+setInterval(watchUsage, 2000);
 
 // ── Repetidos ────────────────────────────────────────────
 const repeats = new Map();

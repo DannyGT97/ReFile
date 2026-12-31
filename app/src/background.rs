@@ -173,6 +173,7 @@ pub fn watch(app: AppHandle) {
     std::thread::spawn(move || {
         let core = app.state::<Arc<Core>>().inner().clone();
         let mut news: Vec<notice::Waiting> = vec![];
+        let mut alone = Instant::now();
         loop {
             std::thread::sleep(Duration::from_millis(500));
             if !core.paused.load(Ordering::Relaxed) {
@@ -189,6 +190,12 @@ pub fn watch(app: AppHandle) {
             }
             notice::flush(&app, &mut news);
             crate::updates::tick(&app, &core);
+            // Sin ventana un rato, las mediciones del disco solo gastarían memoria.
+            if !app.webview_windows().is_empty() {
+                alone = Instant::now();
+            } else if alone.elapsed() > Duration::from_secs(300) {
+                *core.usage.lock() = vec![];
+            }
             // Se cerró la ventana a media operación y no tenía que quedarse: al acabar, se va.
             if app.webview_windows().is_empty() && core.started.elapsed() > Duration::from_secs(20)
                 && !core.stays() && core.busy.try_lock().is_some()

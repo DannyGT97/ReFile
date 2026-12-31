@@ -42,7 +42,8 @@ struct Core {
     paused: AtomicBool,
     history: Mutex<History>,
     shelf: Shelf,
-    usage: Mutex<Option<Measured>>,
+    /// Últimas mediciones, la más reciente al final: volver a un disco no obliga a esperar.
+    usage: Mutex<Vec<Measured>>,
     /// Hay una medición en segundo plano.
     measuring: AtomicBool,
     /// Imágenes ISO abiertas; al soltarlas (o al salir) Windows las expulsa.
@@ -608,7 +609,7 @@ async fn recycle_spares(app: AppHandle, core: Shared<'_>, groups: Vec<Spare>) ->
 }
 
 #[derive(Serialize)]
-struct Report { turn: u64, seconds: u64, view: View, denied: u64, kinds: Vec<FileKind>, biggest: Vec<Big>, volume: Option<winfs::Volume> }
+struct Report { measuring: bool, turn: u64, seconds: u64, view: View, denied: u64, kinds: Vec<FileKind>, biggest: Vec<Big>, volume: Option<winfs::Volume> }
 
 /// Una medición y lo necesario para saber si sigue valiendo.
 struct Measured {
@@ -616,6 +617,8 @@ struct Measured {
     pulse: Pulse,
     /// Cambia cada vez que cambian los números: la ventana sabe así que tiene que repintar.
     turn: u64,
+    /// Se ha pedido medir otra vez, aunque el espacio libre no haya cambiado.
+    stale: bool,
 }
 
 fn free_space(root: &Path) -> u64 {
@@ -627,7 +630,7 @@ fn take_measure(root: &Path, job: &Job) -> Result<Measured, String> {
     let (free, start) = (free_space(root), Instant::now());
     let usage = Usage::measure(root, job)?;
     // Mil por medición: los retoques entre dos mediciones suman de uno en uno.
-    Ok(Measured { usage, pulse: Pulse::new(free, start.elapsed(), Instant::now()), turn: TURN.fetch_add(1, Ordering::Relaxed) * 1000 })
+    Ok(Measured { usage, pulse: Pulse::new(free, start.elapsed(), Instant::now()), turn: TURN.fetch_add(1, Ordering::Relaxed) * 1000, stale: false })
 }
 
 fn report(m: &Measured, path: &Path) -> Option<Report> {
@@ -636,21 +639,65 @@ fn report(m: &Measured, path: &Path) -> Option<Report> {
     // En la raíz de un disco se compara con lo que Windows dice que hay ocupado.
     let volume = (id == 0 && u.root.parent().is_none()).then(|| winfs::drive_letter(&u.root).and_then(winfs::volume)).flatten();
     let biggest = u.biggest.iter().filter(|b| b.path.exists()).cloned().collect();
-    Some(Report { turn: m.turn, seconds: m.pulse.when.elapsed().as_secs(), view: u.view(id)?, denied: u.denied, kinds: u.kinds.iter().take(30).cloned().collect(), biggest, volume })
+    Some(Report { measuring: m.stale, turn: m.turn, seconds: m.pulse.when.elapsed().as_secs(), view: u.view(id)?, denied: u.denied, kinds: u.kinds.iter().take(30).cloned().collect(), biggest, volume })
 }
 
-/// Uso de `path`, dentro de lo medido desde `root`. Con `again` mide de nuevo. Solo lee: no espera
-/// turno ni para el orden automático.
+fn known<'a>(list: &'a mut [Measured], root: &Path) -> Option<&'a mut Measured> {
+    list.iter_mut().find(|m| m.usage.root == root)
+}
+
+/// Guarda una medición en lugar de la anterior de esa carpeta. Como mucho tres: un disco lleno ocupa decenas de MB.
+fn keep(core: &Core, new: Measured) {
+    let mut list = core.usage.lock();
+    list.retain(|m| m.usage.root != new.usage.root);
+    list.push(new);
+    let extra = list.len().saturating_sub(3);
+    list.drain(..extra);
+}
+
+/// Mide en segundo plano. Una medición cada vez: si ya hay otra en marcha, se intentará en el próximo aviso.
+fn remeasure(core: &Arc<Core>, root: &Path) {
+    if core.measuring.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let (core, root) = (core.clone(), root.to_path_buf());
+    std::thread::spawn(move || {
+        let quiet = Job { progress: &|_, _, _| {}, cancel: &AtomicBool::new(false) };
+        match take_measure(&root, &quiet) {
+            Ok(new) => keep(&core, new),
+            // Se ha desconectado el disco, por ejemplo: vale lo que había.
+            Err(_) => if let Some(m) = known(&mut core.usage.lock(), &root) { m.stale = false },
+        }
+        core.measuring.store(false, Ordering::Relaxed);
+    });
+}
+
+/// ¿Hay ya una medición de `root` que enseñar mientras se hace otra?
+#[tauri::command]
+async fn usage_known(core: Shared<'_>, root: PathBuf) -> Result<bool, String> {
+    Ok(known(&mut core.usage.lock(), &root).is_some())
+}
+
+/// Uso de `path`, dentro de lo medido desde `root`. Si ya se midió, contesta con eso al momento; con
+/// `again`, además vuelve a medir por detrás. Solo lee: no espera turno ni para el orden automático.
 #[tauri::command]
 async fn usage(app: AppHandle, core: Shared<'_>, root: PathBuf, path: PathBuf, again: bool) -> Result<Report, String> {
     let core = core.inner().clone();
     quick(move || {
-        if !again && let Some(r) = core.usage.lock().as_ref().filter(|m| m.usage.root == root).and_then(|m| report(m, &path)) {
+        let mut seen = None;
+        if let Some(m) = known(&mut core.usage.lock(), &root) {
+            m.stale |= again;
+            seen = report(m, &path);
+        }
+        if let Some(r) = seen {
+            if again {
+                remeasure(&core, &root);
+            }
             return Ok(r);
         }
         let m = counted(&app, &core.reading, |job| take_measure(&root, job))?;
         let r = report(&m, &path).ok_or("No se ha podido medir")?;
-        *core.usage.lock() = Some(m);
+        keep(&core, m);
         Ok(r)
     })
     .await
@@ -666,35 +713,28 @@ async fn usage_tick(core: Shared<'_>, root: PathBuf, path: PathBuf) -> Result<Op
     let core = core.inner().clone();
     quick(move || {
         let free = free_space(&root);
-        let mut slot = core.usage.lock();
-        let Some(m) = slot.as_mut().filter(|m| m.usage.root == root) else { return Ok(None) };
-        let id = m.usage.find(&path);
-        if m.usage.prune(id) {
-            m.turn += 1;
+        let (turn, due) = {
+            let mut list = core.usage.lock();
+            let Some(m) = known(&mut list, &root) else { return Ok(None) };
+            let id = m.usage.find(&path);
+            if m.usage.prune(id) {
+                m.turn += 1;
+            }
+            let total = m.usage.total();
+            m.stale |= m.pulse.due(free, total, Instant::now());
+            (m.turn, m.stale)
+        };
+        if due {
+            remeasure(&core, &root);
         }
-        let (turn, total) = (m.turn, m.usage.total());
-        if m.pulse.due(free, total, Instant::now()) && !core.measuring.swap(true, Ordering::Relaxed) {
-            let core = core.clone();
-            std::thread::spawn(move || {
-                let quiet = Job { progress: &|_, _, _| {}, cancel: &AtomicBool::new(false) };
-                if let Ok(new) = take_measure(&root, &quiet) {
-                    let mut slot = core.usage.lock();
-                    // Mientras tanto se ha podido pedir otra carpeta: entonces esta ya no interesa.
-                    if slot.as_ref().is_some_and(|m| m.usage.root == root) {
-                        *slot = Some(new);
-                    }
-                }
-                core.measuring.store(false, Ordering::Relaxed);
-            });
-        }
-        Ok(Some(Tick { turn, measuring: core.measuring.load(Ordering::Relaxed) }))
+        Ok(Some(Tick { turn, measuring: due }))
     })
     .await
 }
 
 #[tauri::command]
 async fn usage_forget(core: Shared<'_>, path: PathBuf, bytes: u64) -> Result<(), String> {
-    if let Some(m) = core.usage.lock().as_mut() {
+    for m in core.usage.lock().iter_mut().filter(|m| path.starts_with(&m.usage.root)) {
         m.usage.forget(&path, bytes);
         m.turn += 1;
     }
@@ -927,7 +967,7 @@ fn main() {
         })
         .manage(Arc::new(core))
         .invoke_handler(tauri::generate_handler![
-            places, list_dir, open_path, reveal, new_folder, rename, recycle, clip_files, paste, transfer_to, taken, drag_out, bin_list, bin_restore, bin_erase, undo, search, stop_search, measure, stamps, read_text, properties, open_with, terminal, unlock, extract, peek_inside, compress, usage, usage_tick, usage_forget, archive_remove, archive_rename, archive_add, mount, eject, repeated, recycle_spares, analyze, apply, cancel, checkpoints, restore_chain, restore, discard, get_rules, pick_folder, background::get_settings, background::set_stay, background::set_remember, background::save_session, background::pin, background::set_autostart, background::open_page, background::set_updates, background::set_notify, background::note, background::open_log, background::undo_tidied, background::bound, background::set_theme, background::set_language, background::language, updates::update_state, updates::update_check, updates::update_install, default_rules, save_rules
+            places, list_dir, open_path, reveal, new_folder, rename, recycle, clip_files, paste, transfer_to, taken, drag_out, bin_list, bin_restore, bin_erase, undo, search, stop_search, measure, stamps, read_text, properties, open_with, terminal, unlock, extract, peek_inside, compress, usage, usage_known, usage_tick, usage_forget, archive_remove, archive_rename, archive_add, mount, eject, repeated, recycle_spares, analyze, apply, cancel, checkpoints, restore_chain, restore, discard, get_rules, pick_folder, background::get_settings, background::set_stay, background::set_remember, background::save_session, background::pin, background::set_autostart, background::open_page, background::set_updates, background::set_notify, background::note, background::open_log, background::undo_tidied, background::bound, background::set_theme, background::set_language, background::language, updates::update_state, updates::update_check, updates::update_install, default_rules, save_rules
         ])
         .setup(move |app| {
             let temp = app.state::<Arc<Core>>().temp();
