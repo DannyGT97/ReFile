@@ -14,16 +14,13 @@ function Confirm-That([string]$what, [bool]$ok) {
     Write-Host "ok    $what"
 }
 
-# Antes de abrirlo por primera vez: así se puede mirar qué enseña la ventana.
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9555"
-$env:WEBVIEW2_USER_DATA_FOLDER = "$env:TEMP\refile-web"
 Start-Process $Instalador -ArgumentList "/S" -Wait
 Confirm-That "se instala sin preguntar" (Test-Path "$carpeta\refile.exe")
 
 $app = Start-Process "$carpeta\refile.exe" -PassThru
 Start-Sleep 15
 Confirm-That "sigue abierto" (-not $app.HasExited)
-Write-Host "      al abrirlo: $(node "$PSScriptRoot\ventana.mjs" 9555)"
+Write-Host "      al abrirlo: $(& "$PSScriptRoot\ventana.ps1" -Id $app.Id)"
 Confirm-That "crea sus datos" (Test-Path "$datos\registro.txt")
 $registro = Get-Content "$datos\registro.txt" -Raw
 Write-Host $registro
@@ -39,13 +36,15 @@ function Close-All {
     @($shell.Windows()) | ForEach-Object { try { $_.Quit() } catch {} }
     Start-Sleep 2
 }
-function Get-Shown {
-    $v = (node "$PSScriptRoot\ventana.mjs" 9555) -join " "
-    Get-CimInstance Win32_Process -Filter "Name='refile.exe'" | ForEach-Object { Write-Host "      en marcha: $($_.CommandLine)" }
-    Get-Process refile -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "      ventana: $($_.MainWindowHandle) «$($_.MainWindowTitle)»" }
-    Write-Host "      procesos web: $(@(Get-Process msedgewebview2 -ErrorAction SilentlyContinue).Count); puerto: $((Get-NetTCPConnection -LocalPort 9555 -State Listen -ErrorAction SilentlyContinue).OwningProcess)"
-    Write-Host "      Explorador: $((Get-Explorers) -join '; ')"
-    $v
+# Lo que enseña ReFile, esperando a que sea lo que toca.
+function Get-Shown([string]$until) {
+    for ($i = 0; $i -lt 40; $i++) {
+        $p = Get-Process refile -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1
+        if ($p) { break }
+        Start-Sleep -Milliseconds 500
+    }
+    if (-not $p) { return "ReFile no tiene ventana" }
+    & "$PSScriptRoot\ventana.ps1" -Id $p.Id -Hasta $until
 }
 $orden = "HKCU:\Software\Classes\Folder\shell\open\command"
 Add-Type -Namespace Prueba -Name Shell -MemberDefinition @"
@@ -59,22 +58,24 @@ Confirm-That "se enciende" ($p.ExitCode -eq 0 -and (Get-Item $orden).GetValue(""
 
 Close-All
 Start-Process "C:\Windows"
-$v = Get-Shown; Write-Host "      carpeta: $v"
-Confirm-That "una carpeta se abre en ReFile" ($v -like "*Windows*")
+$es = '*`[Windows *`]*>>*System32*'
+$v = Get-Shown $es; Write-Host "      carpeta: $v"
+Confirm-That "una carpeta se abre en ReFile" ($v -like $es)
 Confirm-That "y no en el Explorador" ((Get-Explorers).Count -eq 0)
 
 Close-All
 Start-Process "C:\"
-$v = Get-Shown; Write-Host "      disco: $v"
-Confirm-That "la raíz de un disco también" ($v -like "*C:*")
+$es = '*`[*C:*`]*>>*Program Files*'
+$v = Get-Shown $es; Write-Host "      disco: $v"
+Confirm-That "la raíz de un disco también" ($v -like $es)
 
 Close-All
 [void][Prueba.Shell]::SHOpenFolderAndSelectItems([Prueba.Shell]::ILCreateFromPathW("C:\Windows\win.ini"), 0, [IntPtr]::Zero, 0)
-$v = Get-Shown; Write-Host "      «mostrar en carpeta»: $v | Explorador: $(Get-Explorers)"
+$v = Get-Shown '*`[win.ini*'; Write-Host "      «mostrar en carpeta»: $v | Explorador: $(Get-Explorers)"
 
 Close-All
 Start-Process "explorer.exe" "shell:::{52205fd8-5dfb-447d-801a-d0b52f2e83e1}"
-$v = Get-Shown; Write-Host "      Win+E: $v | Explorador: $(Get-Explorers)"
+$v = Get-Shown '*`[Home *'; Write-Host "      Win+E: $v | Explorador: $(Get-Explorers)"
 
 Close-All
 Start-Process "shell:ControlPanelFolder"
