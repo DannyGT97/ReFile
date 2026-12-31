@@ -30,7 +30,8 @@ Start-Sleep 2
 
 # ── En lugar del Explorador ──
 $shell = New-Object -ComObject Shell.Application
-function Get-Explorers { @($shell.Windows() | ForEach-Object { try { $_.LocationURL + "|" + $_.LocationName } catch {} }) }
+# ReFile se apunta un momento en esa misma lista para saber qué archivo marcar: esa no cuenta.
+function Get-Explorers { @($shell.Windows() | ForEach-Object { try { $_.LocationURL + "|" + $_.LocationName } catch {} } | Where-Object { $_ -ne "|ReFile" }) }
 function Close-All {
     Get-Process refile, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     @($shell.Windows()) | ForEach-Object { try { $_.Quit() } catch {} }
