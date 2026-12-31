@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- ReFile can open your folders, Win+E, the Recycle Bin and This PC instead of File Explorer. Off by default, only in the installed version, and undone when you turn it off or uninstall.
+- "Open with ReFile" in File Explorer's right-click menu, optional.
+- ReFile accepts a folder on the command line and opens it in a tab.
+- Disk usage opens at once with the last measurement and updates in the background.
+
 ## 0.1.0
 
 First version.

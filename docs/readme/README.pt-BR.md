@@ -67,6 +67,7 @@ Medido em um Intel i5-13500, de uma unidade NVMe para outra. Para o Explorador f
 | O mesmo dentro de um 7z | Não | Sim |
 | Pastas de rede, OneDrive e celulares | Sim | Sem integração própria |
 | Arrastar arquivos para outros programas | Sim | Sim |
+| Abrir as pastas do Windows e Win+E | Sim | Sim, se você ativar |
 | Exibições em lista e em colunas | Sim | Ainda não |
 
 ## O que faz
@@ -84,6 +85,7 @@ Medido em um Intel i5-13500, de uma unidade NVMe para outra. Para o Explorador f
 - **Compactados como pastas:** ZIP, 7z, RAR e TAR. ZIP e 7z podem ser alterados sem extrair.
 - **Uso do disco** em um mapa de cores, e arquivos duplicados.
 - **Atualizações** pelas releases deste repositório, aceitas só com a assinatura do autor.
+- **No lugar do Explorador**, se você quiser: pastas, Win+E, Lixeira e Este Computador abrem no ReFile. Vem desligado, só existe na versão instalada e é desfeito ao desligar ou desinstalar.
 
 ![Mapa de cores do que cada pasta ocupa](../uso-del-disco-en.png)
 
@@ -107,6 +109,12 @@ Se encontrar uma falha de segurança, abra uma [issue](https://github.com/DannyG
 ## Se algo der errado
 
 O ReFile guarda um registro de erros só no seu PC. Abra em Settings › About › "Open log". Ele pode conter nomes dos seus arquivos: confira antes de anexá-lo a uma [issue](https://github.com/DannyGT97/ReFile/issues).
+
+Se um dia o Windows deixar de abrir pastas, por exemplo porque um antivírus excluiu o ReFile enquanto ele substituía o Explorador, este comando do PowerShell as devolve:
+
+```powershell
+Remove-Item -Recurse -ErrorAction SilentlyContinue "HKCU:\Software\Classes\Folder\shell\open", "HKCU:\Software\Classes\Folder\shell\explore", "HKCU:\Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow", "HKCU:\Software\Classes\CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\shell\open", "HKCU:\Software\Classes\CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}\shell\open"
+```
 
 ## Compilar
 

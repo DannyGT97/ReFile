@@ -67,6 +67,7 @@ Gemessen auf einem Intel i5-13500, von einem NVMe-Laufwerk auf ein anderes. Für
 | Dasselbe in einem 7z | Nein | Ja |
 | Netzwerkordner, OneDrive und Handys | Ja | Keine eigene Integration |
 | Dateien in andere Programme ziehen | Ja | Ja |
+| Windows-Ordner und Win+E öffnen | Ja | Ja, wenn du es einschaltest |
 | Listen- und Spaltenansicht | Ja | Noch nicht |
 
 ## Was es kann
@@ -84,6 +85,7 @@ Gemessen auf einem Intel i5-13500, von einem NVMe-Laufwerk auf ein anderes. Für
 - **Archive wie Ordner:** ZIP, 7z, RAR und TAR. ZIP und 7z lassen sich ohne Entpacken ändern.
 - **Speicherbelegung** als farbige Karte und doppelte Dateien.
 - **Updates** aus den Releases dieses Repositorys, nur mit der Signatur des Autors.
+- **Anstelle des Datei-Explorers**, wenn du möchtest: Ordner, Win+E, Papierkorb und Dieser PC öffnen sich in ReFile. Standardmäßig aus, nur in der installierten Version, und beim Ausschalten oder Deinstallieren rückgängig gemacht.
 
 ![Farbige Karte mit dem Platzbedarf jedes Ordners](../uso-del-disco-en.png)
 
@@ -107,6 +109,12 @@ Wenn du eine Sicherheitslücke findest, eröffne ein [Issue](https://github.com/
 ## Wenn etwas schiefgeht
 
 ReFile führt ein Fehlerprotokoll nur auf deinem PC. Öffne es unter Settings › About › „Open log“. Es kann Namen deiner Dateien enthalten: Prüfe es, bevor du es an ein [Issue](https://github.com/DannyGT97/ReFile/issues) anhängst.
+
+Falls Windows einmal keine Ordner mehr öffnet, etwa weil ein Virenscanner ReFile gelöscht hat, während es den Explorer ersetzte, gibt dieser PowerShell-Befehl sie zurück:
+
+```powershell
+Remove-Item -Recurse -ErrorAction SilentlyContinue "HKCU:\Software\Classes\Folder\shell\open", "HKCU:\Software\Classes\Folder\shell\explore", "HKCU:\Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow", "HKCU:\Software\Classes\CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\shell\open", "HKCU:\Software\Classes\CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}\shell\open"
+```
 
 ## Kompilieren
 

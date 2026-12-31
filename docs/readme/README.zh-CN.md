@@ -67,6 +67,7 @@
 | 在 7z 内进行同样操作 | 无 | 有 |
 | 网络文件夹、OneDrive 和手机 | 有 | 无专门集成 |
 | 把文件拖到其他程序 | 有 | 有 |
+| 打开 Windows 文件夹和 Win+E | 有 | 有，需手动开启 |
 | 列表视图和分栏视图 | 有 | 暂无 |
 
 ## 它能做什么
@@ -84,6 +85,7 @@
 - **像文件夹一样使用压缩包：** ZIP、7z、RAR 和 TAR。ZIP 和 7z 无需解压即可修改。
 - **磁盘占用**彩色图，以及重复文件查找。
 - **更新**来自本仓库的 Releases，只有带作者签名的才会被接受。
+- **代替文件资源管理器**（可选）：文件夹、Win+E、回收站和“此电脑”都在 ReFile 中打开。默认关闭，仅限安装版；关闭选项或卸载后即恢复原状。
 
 ![显示各文件夹占用空间的彩色图](../uso-del-disco-en.png)
 
@@ -107,6 +109,12 @@
 ## 遇到问题时
 
 ReFile 的错误日志只保存在你的电脑上。可在 Settings › About › “Open log” 中打开。其中可能包含你的文件名：附加到 [issue](https://github.com/DannyGT97/ReFile/issues) 之前请先检查。
+
+如果 Windows 无法再打开文件夹（例如 ReFile 正在代替文件资源管理器时被杀毒软件删除），可用以下 PowerShell 命令恢复：
+
+```powershell
+Remove-Item -Recurse -ErrorAction SilentlyContinue "HKCU:\Software\Classes\Folder\shell\open", "HKCU:\Software\Classes\Folder\shell\explore", "HKCU:\Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow", "HKCU:\Software\Classes\CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\shell\open", "HKCU:\Software\Classes\CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}\shell\open"
+```
 
 ## 编译
 
