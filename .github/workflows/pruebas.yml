@@ -6,6 +6,11 @@ on:
     paths-ignore: ["**.md", "docs/**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      solo_instalador:
+        description: Saltarse las pruebas del motor
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -23,6 +28,7 @@ jobs:
       - name: Textos sin traducir
         run: node pruebas/idioma.mjs
       - name: Pruebas
+        if: ${{ !inputs.solo_instalador }}
         run: cargo test --workspace
       - name: Crear el instalador
         working-directory: app

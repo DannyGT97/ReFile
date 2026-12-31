@@ -14,6 +14,8 @@ function Confirm-That([string]$what, [bool]$ok) {
     Write-Host "ok    $what"
 }
 
+# Antes de abrirlo por primera vez: así se puede mirar qué enseña la ventana.
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9555"
 Start-Process $Instalador -ArgumentList "/S" -Wait
 Confirm-That "se instala sin preguntar" (Test-Path "$carpeta\refile.exe")
 
@@ -28,15 +30,19 @@ Stop-Process -Id $app.Id -Force
 Start-Sleep 2
 
 # ── En lugar del Explorador ──
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9555"
 $shell = New-Object -ComObject Shell.Application
 function Get-Explorers { @($shell.Windows() | ForEach-Object { try { $_.LocationURL + "|" + $_.LocationName } catch {} }) }
 function Close-All {
-    Get-Process refile -ErrorAction SilentlyContinue | Stop-Process -Force
+    Get-Process refile, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     @($shell.Windows()) | ForEach-Object { try { $_.Quit() } catch {} }
     Start-Sleep 2
 }
-function Get-Shown { (node "$PSScriptRoot\ventana.mjs" 9555) -join " " }
+function Get-Shown {
+    $v = (node "$PSScriptRoot\ventana.mjs" 9555) -join " "
+    Get-CimInstance Win32_Process -Filter "Name='refile.exe'" | ForEach-Object { Write-Host "      en marcha: $($_.CommandLine)" }
+    Write-Host "      Explorador: $((Get-Explorers) -join '; ')"
+    $v
+}
 $orden = "HKCU:\Software\Classes\Folder\shell\open\command"
 Add-Type -Namespace Prueba -Name Shell -MemberDefinition @"
 [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr ILCreateFromPathW(string path);
@@ -48,7 +54,7 @@ $p = Start-Process "$carpeta\refile.exe" -ArgumentList "--carpetas", "si" -PassT
 Confirm-That "se enciende" ($p.ExitCode -eq 0 -and (Get-Item $orden).GetValue("") -eq "`"$carpeta\refile.exe`" `"%1`"")
 
 Close-All
-Start-Process "C:\Windows\Fonts\.."
+Start-Process "C:\Windows"
 $v = Get-Shown; Write-Host "      carpeta: $v"
 Confirm-That "una carpeta se abre en ReFile" ($v -like "*Windows*")
 Confirm-That "y no en el Explorador" ((Get-Explorers).Count -eq 0)
