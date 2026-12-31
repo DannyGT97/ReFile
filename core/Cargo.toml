@@ -1,0 +1,27 @@
+[package]
+name = "refile-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+blake3 = "1.8"
+bzip2 = "0.6"
+chrono = "0.4"
+dirs = "6"
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "xz", "optimization"] }
+rarchive = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sevenz-rust2 = { version = "0.30", default-features = false, features = ["compress"] }
+tar = { version = "0.4", default-features = false }
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Threading", "Win32_Globalization",
+] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs", "chrono"] }
+zstd = "0.14"
+
+[dev-dependencies]
+tempfile = "3"

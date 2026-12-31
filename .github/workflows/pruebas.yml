@@ -1,0 +1,30 @@
+# Pruebas y ensayo del instalador en un Windows limpio de GitHub. No publica nada ni usa claves.
+name: Pruebas
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - name: Textos sin traducir
+        run: node pruebas/idioma.mjs
+      - name: Pruebas
+        run: cargo test --workspace
+      - name: Crear el instalador
+        working-directory: app
+        run: npx --yes "@tauri-apps/cli@2.13.1" build --bundles nsis --ci
+      - name: Instalar, abrir y desinstalar
+        run: ./pruebas/instalador.ps1 -Instalador (Get-ChildItem target/release/bundle/nsis/*-setup.exe).FullName

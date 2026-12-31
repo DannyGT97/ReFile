@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>ReFile</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header id="titulo" data-tauri-drag-region>
+    <button class="icono" id="plegar" title="Mostrar u ocultar el lateral" aria-label="Mostrar u ocultar el lateral"></button>
+    <div id="pestanas" role="tablist"></div>
+    <button class="icono redondo" id="nueva" title="Pestaña nueva (Ctrl+T)" aria-label="Pestaña nueva"></button>
+    <div class="hueco" data-tauri-drag-region></div>
+    <button class="ventana" id="v-min" aria-label="Minimizar"></button>
+    <button class="ventana" id="v-max" aria-label="Maximizar o restaurar"></button>
+    <button class="ventana cerrar" id="v-cerrar" aria-label="Cerrar"></button>
+  </header>
+  <div id="navegar"></div>
+  <nav id="lado" aria-label="Lugares">
+    <div id="inicio"></div>
+    <h2>Anclado</h2><div id="carpetas"></div>
+    <h2>Discos</h2><div id="discos"></div>
+    <div id="fijos"></div>
+  </nav>
+  <main id="main"></main>
+
+  <dialog id="avance" aria-labelledby="avance-que">
+    <h2 id="avance-que">Preparando</h2>
+    <progress id="avance-barra"></progress>
+    <p id="avance-num" class="tenue"></p>
+    <div class="fila"><button class="boton" id="avance-parar">Cancelar</button></div>
+  </dialog>
+  <dialog id="pregunta" aria-labelledby="pregunta-titulo">
+    <form method="dialog">
+      <h2 id="pregunta-titulo"></h2>
+      <div id="pregunta-texto"></div>
+      <div class="fila"><button class="boton" type="button" id="pregunta-no">Cancelar</button><button class="boton principal" id="pregunta-si" value="si"></button></div>
+    </form>
+  </dialog>
+  <dialog id="vistazo" aria-labelledby="vistazo-nombre">
+    <header><b id="vistazo-nombre"></b><span id="vistazo-datos" class="tenue"></span></header>
+    <div id="vistazo-cuerpo"></div>
+  </dialog>
+  <div id="brindis" role="status" hidden></div>
+</body>
+</html>

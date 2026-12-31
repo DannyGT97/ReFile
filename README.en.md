@@ -1,0 +1,127 @@
+<p align="center"><img src="docs/logo.png" width="128" alt="Yellow folder with three neatly stacked sheets"></p>
+
+<h1 align="center">ReFile</h1>
+
+<p align="center">
+  <a href="README.md"><img src="docs/idioma-es.svg" height="32" alt="Leer en castellano"></a>
+  <a href="README.en.md"><img src="docs/idioma-en-activo.svg" height="32" alt="English (selected)"></a>
+</p>
+
+<p align="center">A file explorer for Windows 11 that also tidies your folders, and knows how to put everything back.</p>
+
+![The explorer with a sample folder open](docs/explorador-en.png)
+
+- **Tidies by your rules.** Each folder has its own, and new files can be filed as they arrive.
+- **Everything can be undone.** Every clean-up leaves a restore point, and ReFile never deletes or overwrites your files on its own.
+- **Copies up to 8 times faster than Windows** when there are many small files.
+- **Your files stay on your PC.** No accounts, no cloud, no telemetry. It only uses the Internet to check GitHub for new versions, and you can turn that off.
+
+> **First version, in development.** There are no published downloads yet. Meanwhile you can [build it](#build).
+
+ReFile is in English unless your Windows is in Spanish, and you can change it in Settings › Appearance.
+
+## Download
+
+From [Releases](https://github.com/DannyGT97/ReFile/releases/latest), for 64-bit Windows 11:
+
+| File | Who it is for |
+|---|---|
+| `ReFile-instalador.exe` | Recommended. The installer: only for your user, no administrator rights needed |
+| `ReFile-portable.exe` | A single file that runs without installing. Keep it in a fixed folder before turning on "Start with Windows" |
+
+Both update the same way and keep settings, rules and restore points in `%LOCALAPPDATA%\ReFile-datos`. Uninstalling ReFile does not delete that folder, because your files may be in its quarantine.
+
+The program is not signed with a paid certificate, so Windows may warn about an unknown publisher the first time.
+
+## Compared with File Explorer
+
+### Copy speed
+
+| Copy | File Explorer | robocopy (8 threads) | ReFile | Against File Explorer |
+|---|---:|---:|---:|---:|
+| 10,000 files of 4 KB | 11.3 s | 3.6 s | **1.37 s** | 8.2 times faster |
+| One 4.3 GB file | 2.11 s | 1.56 s | **1.44 s** | 1.5 times faster |
+
+Measured on an Intel i5-13500, from one NVMe drive to another. For File Explorer, the Windows copy function that shows its same progress window was used. These are results from a single computer: on a hard disk or a USB stick the difference may be much smaller. Opening folders, searching, deleting and extracting have not been compared.
+
+### Features
+
+| | File Explorer | ReFile |
+|---|:---:|:---:|
+| Tabs, undo, Recycle Bin, thumbnails | Yes | Yes |
+| Two panes in the same tab | No | Yes |
+| Tidy a folder with rules | No | Yes |
+| File downloads automatically | No | Yes |
+| Go back to before a clean-up | No | Yes |
+| Map of what uses space | No | Yes |
+| Find duplicate files | No | Yes |
+| Folder sizes in the list | No | Yes, on request |
+| Rename many files with a preview | No | Yes |
+| Add, remove and rename inside a ZIP | Yes | Yes, and it can be undone |
+| The same inside a 7z | No | Yes |
+| Network folders, OneDrive and phones | Yes | No integration of its own |
+| Drag files to other programs | Yes | Yes |
+| List and column views | Yes | Not yet |
+
+## What it does
+
+![Proposal for tidying a folder](docs/propuesta-en.png)
+
+- **Tidy folders.** You see a proposal first: what moves, where to, and what stays. Nothing is touched until you accept.
+- **Rules per folder**, by extension, text in the name, age or size, with destinations such as `Pictures/{year}`.
+- **Automatic tidying.** A finished download is filed about a second later. If you are not looking at ReFile, a Windows notification tells you, with a button to undo.
+- **Restore points**, with an optional verified backup on another drive before anything moves.
+- **Projects and programs are left alone.** A folder with `.git`, `package.json` or `.dll` files, for example, is never taken apart.
+- **Explorer** with tabs, two panes, preview with the space bar, search in subfolders and batch rename.
+- **Name conflicts:** keep both, replace or skip. Whatever is replaced goes to the Recycle Bin.
+- **Recycle Bin** inside ReFile: see it, restore, delete permanently or empty it.
+- **Archives as folders:** ZIP, 7z, RAR and TAR. ZIP and 7z can be changed without extracting them.
+- **Disk usage** as a colored map, and duplicate files.
+- **Updates** from this repository's releases, accepted only if they carry the author's signature.
+
+![Colored map of what each folder uses](docs/uso-del-disco-en.png)
+
+## Limits
+
+- It only tidies folders on local **NTFS** drives, because going back depends on it. Elsewhere it works as an explorer.
+- It refuses to tidy Windows folders, program folders and the root of your user folder.
+- `{year}` and `{month}` come from the date modified, not the date a photo was taken.
+- A restore point is not a backup: if the drive fails and you did not make the previous copy on another one, there is nothing to recover from.
+
+## Security
+
+- An archive cannot write outside its folder, sneak in links or take more space than it declares.
+- Extracted files, and files copied from a downloaded ISO, keep the "downloaded from the Internet" mark that makes Windows warn before opening them.
+- ReFile only loads Windows libraries and programs by their full path, even if its folder has others with the same name.
+- A shortcut's icon is not drawn if showing it means contacting another computer.
+- Updates are only accepted with the author's signature.
+
+If you find a security problem, open an [issue](https://github.com/DannyGT97/ReFile/issues) saying only that you found one, without details, and I will tell you how to report it privately.
+
+## If something goes wrong
+
+ReFile keeps an error log on your PC only. Open it in Settings › About › "Open log". It may contain names of your files: check it before attaching it to an [issue](https://github.com/DannyGT97/ReFile/issues).
+
+## Build
+
+You need Windows 11, [Rust](https://rustup.rs) and the Visual Studio C++ tools.
+
+```powershell
+cargo build --release -p refile --features tauri/custom-protocol
+```
+
+The program ends up in `target\release\refile.exe`. To run the tests:
+
+```powershell
+cargo test --workspace
+```
+
+The code and its comments are in Spanish. The interface is inspired by [RustyFiles](https://github.com/gelenmedya/rustyfiles). ReFile is a separate project.
+
+## License
+
+© 2026 [DannyGT97](https://github.com/DannyGT97). ReFile is free software under the [GPL v3](LICENSE) and the additional terms in [NOTICE](NOTICE).
+
+You may use, modify and share it. If you share ReFile or something based on it, you must publish the code under the same license, say that it is a modified version if you changed it, and keep this notice in the code and in the legal notices the program shows:
+
+> Based on ReFile by DannyGT97 (https://github.com/DannyGT97/ReFile)

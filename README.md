@@ -1,0 +1,220 @@
+<p align="center"><img src="docs/logo.png" width="128" alt="Carpeta amarilla con tres hojas ordenadas"></p>
+
+<h1 align="center">ReFile</h1>
+
+<p align="center">
+  <a href="README.md"><img src="docs/idioma-es-activo.svg" height="32" alt="Castellano (seleccionado)"></a>
+  <a href="README.en.md"><img src="docs/idioma-en.svg" height="32" alt="Read in English"></a>
+</p>
+
+<p align="center">Explorador de archivos para Windows 11 que además ordena tus carpetas, y sabe dejarlo todo como estaba.</p>
+
+![El explorador con la carpeta Descargas abierta](docs/explorador.png)
+
+- **Ordena con tus reglas.** Cada carpeta tiene las suyas, y lo nuevo puede colocarse solo al llegar.
+- **Todo se puede deshacer.** Cada limpieza deja un punto de restauración, y ReFile nunca borra ni sobrescribe tus archivos por su cuenta.
+- **Copia hasta 8 veces más rápido que Windows** cuando hay muchos archivos pequeños.
+- **Tus archivos no salen de tu PC.** Sin cuentas, sin nube y sin telemetría. Solo usa Internet para buscar versiones nuevas en GitHub, y se puede apagar.
+
+> **Primera versión, en desarrollo.** Aún no hay descargas publicadas. Mientras tanto se puede [compilar](#compilar).
+
+## Descargar
+
+Desde [Releases](https://github.com/DannyGT97/ReFile/releases/latest), para Windows 11 de 64 bits:
+
+| Archivo | Para quién |
+|---|---|
+| `ReFile-instalador.exe` | Lo recomendado. Se instala solo para tu usuario, sin permisos de administrador |
+| `ReFile-portable.exe` | Un único archivo que se abre sin instalar. Guárdalo en una carpeta fija antes de activar el inicio con Windows |
+
+Los dos se actualizan igual y guardan los ajustes, las reglas y los puntos de restauración en `%LOCALAPPDATA%\ReFile-datos`. Desinstalar ReFile no borra esa carpeta, porque puede haber archivos tuyos en la cuarentena.
+
+El programa no está firmado con un certificado de pago, así que Windows puede avisar de que el editor es desconocido la primera vez.
+
+## Comparado con el Explorador de Windows
+
+### Velocidad de copia
+
+| Copia | Explorador | robocopy (8 hilos) | ReFile | Frente al Explorador |
+|---|---:|---:|---:|---:|
+| 10.000 archivos de 4 KB | 11,3 s | 3,6 s | **1,37 s** | 8,2 veces más rápido |
+| Un archivo de 4,3 GB | 2,11 s | 1,56 s | **1,44 s** | 1,5 veces más rápido |
+
+Medido en un Intel i5-13500, de un disco NVMe a otro. Para el Explorador se usó la copia de Windows que muestra su misma ventana de progreso. Son resultados de un solo equipo: en un disco mecánico o una memoria USB la diferencia puede ser mucho menor. No se ha comparado la velocidad al abrir carpetas, buscar, borrar o descomprimir.
+
+Puedes repetir la prueba de ReFile con tus discos:
+
+```powershell
+cargo run --release -p refile-core --example copiar -- <carpeta de origen> <carpeta de destino>
+```
+
+### Funciones
+
+| | Explorador | ReFile |
+|---|:---:|:---:|
+| Pestañas, deshacer, papelera, miniaturas | Sí | Sí |
+| Dos paneles en la misma pestaña | No | Sí |
+| Ordenar una carpeta con reglas | No | Sí |
+| Colocar solo lo que se descarga | No | Sí |
+| Volver al estado anterior a una limpieza | No | Sí |
+| Mapa de lo que ocupa espacio | No | Sí |
+| Buscar archivos repetidos | No | Sí |
+| Tamaño de las carpetas en la lista | No | Sí, al pedirlo |
+| Cambiar muchos nombres con vista previa | No | Sí |
+| Añadir, quitar y renombrar dentro de un ZIP | Sí | Sí, y se puede deshacer |
+| Lo mismo dentro de un 7z | No | Sí |
+| Carpetas de red, OneDrive y móviles | Sí | Sin integración propia |
+| Ver y vaciar la papelera | Sí | Sí |
+| Arrastrar archivos hacia otros programas | Sí | Sí |
+| Vistas de lista y de columnas | Sí | Todavía no |
+
+## Qué hace
+
+### Ordenar carpetas
+
+![Propuesta de orden, con las carpetas de destino y la copia previa](docs/propuesta.png)
+
+Al pulsar «Ordenar esta carpeta» verás una propuesta: qué se mueve, adónde y qué se queda. Puedes desmarcar lo que quieras, y nada se toca hasta que aceptas.
+
+- **Reglas por carpeta**, según extensión, texto en el nombre, antigüedad o tamaño. Si un archivo encaja en varias, manda la de más arriba.
+- **Destinos con fecha o tipo**, usando `{año}`, `{mes}` y `{ext}`. Por ejemplo, `Imágenes/{año}`.
+- **Reglas de fábrica** para imágenes, capturas, vídeos, documentos, instaladores, comprimidos y más. Se pueden cambiar, apagar o borrar.
+- **Copias idénticas a la cuarentena**, comparando el contenido y no solo el nombre.
+- **Proyectos y programas intactos.** Una carpeta con `.git`, `package.json` o archivos `.dll`, por ejemplo, no se desmonta.
+
+### Orden automático
+
+![Reglas de la carpeta Descargas, con el interruptor para ordenarla sola](docs/reglas.png)
+
+Se activa carpeta a carpeta. ReFile sigue junto al reloj sin ventana, con unos 9 MB de memoria, y puede iniciarse con Windows.
+
+| Qué ha llegado | Cuánto espera sin cambios |
+|---|---|
+| Una descarga que el navegador ha terminado | 1 segundo |
+| Un archivo que aparece completo | 3 segundos |
+| Un archivo que se ha visto crecer | 10 segundos |
+
+Hay que sumar hasta medio segundo, que es cada cuánto mira. Si no estás mirando ReFile, te avisa una notificación de Windows con botón para deshacer. Un archivo que otro programa esté escribiendo no se toca. Tampoco lo que ya había en la carpeta al activarlo ni lo que tú devuelvas a su sitio.
+
+### Volver atrás
+
+- **Puntos de restauración.** Cada limpieza se puede deshacer entera, aunque hayas cerrado el programa.
+- **Copia previa en otro disco**, opcional y comprobada antes de mover nada.
+- **Cuarentena.** Lo que sobra se aparta en vez de borrarse. Al vaciarla va a la papelera de Windows.
+- **Preparado para un corte de luz.** El plan se guarda en disco antes del primer movimiento.
+
+### Explorador
+
+- Pestañas que se duplican, se reordenan, se reabren y se recuerdan de una vez a otra.
+- Dos paneles para copiar o mover de un lado al otro.
+- Vista de detalles y cuadrícula con miniaturas, panel de detalles y vista previa con la barra espaciadora.
+- Filtro inmediato al escribir y búsqueda en subcarpetas con Intro.
+- Cambio de varios nombres a la vez: se hacen todos o ninguno.
+- Copiar, cortar y pegar compatible con el Explorador.
+- Si un nombre ya existe al pegar, eliges: conservar ambos, reemplazar u omitir. Las carpetas se pueden juntar, y lo reemplazado va a la papelera.
+- Arrastrar archivos desde y hacia otros programas.
+- Deshacer y rehacer, incluido lo que reemplazas o mandas a la papelera.
+- Carpetas ancladas, tema de Windows, claro u oscuro, y terminal en la carpeta actual.
+- En castellano y en inglés.
+
+### Papelera
+
+Borrar siempre envía a la papelera de Windows. Desde ReFile puedes verla, devolver cada cosa a su sitio, borrar lo que elijas o vaciarla entera. Es lo único que borra para siempre, y pide confirmación.
+
+### Comprimidos como carpetas
+
+| Formato | Abrir y extraer | Cambiar por dentro | Crear |
+|---|:---:|:---:|:---:|
+| ZIP, 7z | Sí | Sí | Sí |
+| RAR | Sí | No | No |
+| TAR, y con gz, xz, bz2 o zst | Sí | No | No |
+| ISO | Sí, como disco de solo lectura | No | No |
+
+Admite comprimidos con contraseña y en varias partes. Al cambiar un ZIP o un 7z, la versión anterior va a la papelera.
+
+### Uso del disco
+
+![Mapa de colores con lo que ocupa cada carpeta](docs/uso-del-disco.png)
+
+- Mapa por tipo de archivo, con listas de contenido, archivos más grandes y tipos.
+- Se actualiza solo cuando borras o instalas algo.
+- Busca repetidos de más de 64 KB y te deja elegir cuáles van a la papelera.
+
+### Actualizaciones
+
+En Ajustes, ReFile busca una vez al día si hay una versión nueva en las releases de este repositorio y la descarga. Se instala sola cuando la ventana está cerrada y no hay nada en marcha; si la tienes abierta, te avisa y decides tú cuándo.
+
+Solo acepta descargas con la firma de quien publica ReFile y de la versión anunciada. Si no coinciden, las descarta. Puedes apagarlo y buscar solo cuando quieras.
+
+## Atajos
+
+| Teclas | Acción |
+|---|---|
+| `Ctrl+T`, `Ctrl+W` | Abrir o cerrar pestaña |
+| `Ctrl+Mayús+D`, `Ctrl+Mayús+T` | Duplicar pestaña o reabrir la última cerrada |
+| `Ctrl+Tab`, `Ctrl+1` a `Ctrl+9` | Cambiar de pestaña |
+| `F3`, `F6` | Dividir en dos paneles o pasar al otro |
+| `Ctrl+L`, `Ctrl+F` | Escribir una ruta o filtrar |
+| `Alt+←`, `Alt+→`, `Alt+↑` | Atrás, adelante o carpeta superior |
+| `Espacio`, `F2`, `Supr` | Vista previa, cambiar nombre o papelera |
+| `Ctrl+Mayús+N` | Carpeta nueva |
+| `Ctrl+Z`, `Ctrl+Y` | Deshacer o rehacer |
+| `F5` | Actualizar |
+
+## Límites
+
+- Solo ordena carpetas de discos locales con formato **NTFS**, porque la vuelta atrás depende de él. En los demás funciona como explorador.
+- Se niega a ordenar las carpetas de Windows, las de los programas y la raíz de tu usuario.
+- `{año}` y `{mes}` salen de la fecha de modificación, no de la fecha en que se hizo la foto.
+- Un punto de restauración no sustituye a una copia de seguridad: si falla el disco y no hiciste la copia previa en otro, no hay de dónde recuperar.
+
+## Seguridad
+
+- Un comprimido no puede escribir fuera de su carpeta, ni colar enlaces, ni ocupar más de lo que declara.
+- Lo extraído, y lo copiado desde una ISO descargada, conserva la marca de «descargado de internet» con la que Windows avisa antes de abrirlo.
+- ReFile solo carga librerías y programas de Windows por su ruta, aunque haya otros con el mismo nombre en su carpeta.
+- No se pinta el icono de un acceso directo si para verlo hay que llamar a otro equipo.
+- Las actualizaciones solo se aceptan con la firma del autor.
+
+Si encuentras un fallo de seguridad, abre una [incidencia](https://github.com/DannyGT97/ReFile/issues) que solo diga que lo has encontrado, sin detalles, y te diré cómo contármelo en privado.
+
+## Si algo falla
+
+ReFile guarda un registro de errores solo en tu PC. Lo abres en Ajustes › Acerca de › «Abrir registro». Puede contener nombres de tus archivos: revísalo antes de adjuntarlo a una [incidencia](https://github.com/DannyGT97/ReFile/issues).
+
+## Compilar
+
+Necesitas Windows 11, [Rust](https://rustup.rs) y las herramientas de C++ de Visual Studio.
+
+```powershell
+cargo build --release -p refile --features tauri/custom-protocol
+```
+
+El programa queda en `target\release\refile.exe`. Para pasar las pruebas:
+
+```powershell
+cargo test --workspace
+```
+
+## Cómo está hecho
+
+| Carpeta | Contenido |
+|---|---|
+| `core/` | El motor en Rust: ordenar, restaurar, copiar, comprimidos y uso del disco. No depende de la ventana |
+| `app/` | La aplicación, con [Tauri 2](https://tauri.app) |
+| `ui/` | La interfaz en HTML, CSS y JavaScript, sin dependencias. El inglés está en `en.js` |
+| `pruebas/` | Comprobación de la traducción y ensayo del instalador |
+
+La interfaz está inspirada en [RustyFiles](https://github.com/gelenmedya/rustyfiles). ReFile es un proyecto aparte.
+
+## Licencia
+
+© 2026 [DannyGT97](https://github.com/DannyGT97). ReFile es software libre con licencia [GPL v3](LICENSE) y los términos adicionales de [NOTICE](NOTICE).
+
+Puedes usarlo, modificarlo y repartirlo. Si repartes ReFile o algo basado en él, tienes que:
+
+- publicar el código con la misma licencia;
+- indicar que es una versión modificada, si la has cambiado;
+- conservar esta mención en el código y en los avisos legales que muestre el programa:
+
+> Basado en ReFile, de DannyGT97 (https://github.com/DannyGT97/ReFile)

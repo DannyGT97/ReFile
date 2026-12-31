@@ -1,0 +1,66 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ReFile",
+  "identifier": "io.github.dannygt97.refile",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "ReFile",
+        "width": 1180,
+        "height": 760,
+        "minWidth": 760,
+        "minHeight": 520,
+        "decorations": false,
+        "transparent": true,
+        "windowEffects": {
+          "effects": [
+            "mica"
+          ]
+        },
+        "create": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' http://miniatura.localhost; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "languages": [
+          "Spanish",
+          "English"
+        ]
+      }
+    },
+    "publisher": "DannyGT97",
+    "homepage": "https://github.com/DannyGT97/ReFile",
+    "copyright": "© 2026 DannyGT97. GPL v3",
+    "license": "GPL-3.0-only",
+    "licenseFile": "../LICENSE",
+    "shortDescription": "Explorador de archivos que ordena carpetas y sabe volver atrás",
+    "category": "Utility"
+  },
+  "mainBinaryName": "refile",
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDBDRTg3NEU2NDRGM0U2NzAKUldSdzV2TkU1blRvRFBrVVBSYkpoYTErQzZka1AxMXlxWWphdG9HcmFzb05MaE44d0JHVit2RS8K",
+      "endpoints": [
+        "https://github.com/DannyGT97/ReFile/releases/latest/download/latest.json"
+      ],
+      "requireSignedVersion": true
+    }
+  }
+}

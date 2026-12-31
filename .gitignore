@@ -1,0 +1,8 @@
+/target
+/app/gen
+node_modules
+*.log
+*.key
+*.key.pub
+*.sig
+.env
