@@ -16,12 +16,14 @@ function Confirm-That([string]$what, [bool]$ok) {
 
 # Antes de abrirlo por primera vez: así se puede mirar qué enseña la ventana.
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9555"
+$env:WEBVIEW2_USER_DATA_FOLDER = "$env:TEMP\refile-web"
 Start-Process $Instalador -ArgumentList "/S" -Wait
 Confirm-That "se instala sin preguntar" (Test-Path "$carpeta\refile.exe")
 
 $app = Start-Process "$carpeta\refile.exe" -PassThru
 Start-Sleep 15
 Confirm-That "sigue abierto" (-not $app.HasExited)
+Write-Host "      al abrirlo: $(node "$PSScriptRoot\ventana.mjs" 9555)"
 Confirm-That "crea sus datos" (Test-Path "$datos\registro.txt")
 $registro = Get-Content "$datos\registro.txt" -Raw
 Write-Host $registro
@@ -40,6 +42,8 @@ function Close-All {
 function Get-Shown {
     $v = (node "$PSScriptRoot\ventana.mjs" 9555) -join " "
     Get-CimInstance Win32_Process -Filter "Name='refile.exe'" | ForEach-Object { Write-Host "      en marcha: $($_.CommandLine)" }
+    Get-Process refile -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "      ventana: $($_.MainWindowHandle) «$($_.MainWindowTitle)»" }
+    Write-Host "      procesos web: $(@(Get-Process msedgewebview2 -ErrorAction SilentlyContinue).Count); puerto: $((Get-NetTCPConnection -LocalPort 9555 -State Listen -ErrorAction SilentlyContinue).OwningProcess)"
     Write-Host "      Explorador: $((Get-Explorers) -join '; ')"
     $v
 }
