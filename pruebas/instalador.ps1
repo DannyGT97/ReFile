@@ -9,9 +9,10 @@ if (-not $limpio -and -not $AquiMismo) { throw "Esto no parece un Windows de pru
 
 $carpeta = "$env:LOCALAPPDATA\ReFile"
 $datos = "$env:LOCALAPPDATA\ReFile-datos"
+$fallos = 0
+# Sigue aunque algo falle: cada ensayo cuesta minutos y conviene verlo todo.
 function Confirm-That([string]$what, [bool]$ok) {
-    if (-not $ok) { throw "MAL   $what" }
-    Write-Host "ok    $what"
+    if ($ok) { Write-Host "ok    $what" } else { Write-Host "MAL   $what"; $script:fallos++ }
 }
 
 Start-Process $Instalador -ArgumentList "/S" -Wait
@@ -30,8 +31,8 @@ Start-Sleep 2
 
 # ── En lugar del Explorador ──
 $shell = New-Object -ComObject Shell.Application
-# ReFile se apunta un momento en esa misma lista para saber qué archivo marcar: esa no cuenta.
-function Get-Explorers { @($shell.Windows() | ForEach-Object { try { $_.LocationURL + "|" + $_.LocationName } catch {} } | Where-Object { $_ -ne "|ReFile" }) }
+# ReFile se apunta un momento en esa misma lista para saber qué archivo marcar: esa sale vacía y no cuenta.
+function Get-Explorers { @($shell.Windows() | ForEach-Object { try { $_.LocationURL + "|" + $_.LocationName } catch {} } | Where-Object { $_ -notin "|", "|ReFile" }) }
 function Close-All {
     Get-Process refile, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     @($shell.Windows()) | ForEach-Object { try { $_.Quit() } catch {} }
@@ -67,6 +68,7 @@ $es = '*`[Windows *`]*>>*assembly*'
 $v = Get-Shown $es; Write-Host "      carpeta: $v"
 Confirm-That "una carpeta se abre en ReFile" ($v -like $es)
 Confirm-That "y no en el Explorador" ((Get-Explorers).Count -eq 0)
+Write-Host "      Explorador: $((Get-Explorers) -join '; ')"
 # Nace tapada mientras pinta (14 = DWMWA_CLOAKED): hay que ver que se destapa y coge el foco.
 $w = (Get-Process refile | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle
 $tapada = 1; [void][Prueba.Shell]::DwmGetWindowAttribute($w, 14, [ref]$tapada, 4)
@@ -117,3 +119,4 @@ Start-Process "C:\Windows"
 Start-Sleep 6
 $e = Get-Explorers; Write-Host "      tras desinstalar: $e"
 Confirm-That "y las carpetas vuelven al Explorador" ($e -like "*Windows*")
+if ($fallos) { throw "$fallos comprobaciones mal" }
