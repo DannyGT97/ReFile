@@ -50,6 +50,7 @@ $orden = "HKCU:\Software\Classes\Folder\shell\open\command"
 Add-Type -Namespace Prueba -Name Shell -MemberDefinition @"
 [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr ILCreateFromPathW(string path);
 [DllImport("shell32.dll")] public static extern int SHOpenFolderAndSelectItems(IntPtr folder, uint n, IntPtr items, uint flags);
+[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 "@
 
 Confirm-That "apagado de serie" (-not (Test-Path $orden))
@@ -74,7 +75,9 @@ Close-All
 $v = Get-Shown '*`[win.ini*'; Write-Host "      «mostrar en carpeta»: $v | Explorador: $(Get-Explorers)"
 
 Close-All
-Start-Process "explorer.exe" "shell:::{52205fd8-5dfb-447d-801a-d0b52f2e83e1}"
+# Las teclas de verdad: abrir ese sitio por su nombre no pasa por la misma orden.
+Write-Host "      escritorio en marcha: $(@(Get-Process explorer -ErrorAction SilentlyContinue).Count)"
+foreach ($k in @(0x5B, 0), @(0x45, 0), @(0x45, 2), @(0x5B, 2)) { [Prueba.Shell]::keybd_event($k[0], 0, $k[1], [UIntPtr]::Zero); Start-Sleep -Milliseconds 80 }
 $v = Get-Shown '*`[Home *'; Write-Host "      Win+E: $v | Explorador: $(Get-Explorers)"
 
 Close-All
