@@ -34,7 +34,7 @@ function Get-Colores {
     for ($x = $r.L + 20; $x -lt [Math]::Min($r.R, $pantalla.Width) - 20; $x += 7) { for ($y = $r.T + 100; $y -lt [Math]::Min($r.B, $pantalla.Height) - 20; $y += 23) { [void]$vistos.Add($foto.GetPixel($x, $y).ToArgb()) } }
     $vistos.Count
 }
-function Get-Ventanas { $n = 0; $w = [IntPtr]::Zero; while (($w = [Prueba.Win]::FindWindowExW([IntPtr]::Zero, $w, "Tauri Window", $null)) -ne [IntPtr]::Zero) { $n++ }; $n }
+function Get-Ventanas { $n = 0; $w = [IntPtr]::Zero; while (($w = [Prueba.Win]::FindWindowExW([IntPtr]::Zero, $w, "Tauri Window", [NullString]::Value)) -ne [IntPtr]::Zero) { $n++ }; $n }
 $mal = 0
 $casa = "$env:TEMP\carpetas"; 1..($Veces) | ForEach-Object { New-Item -ItemType Directory -Force "$casa\carpeta $_" | Out-Null; foreach ($i in 1..60) { Set-Content "$casa\carpeta $_\archivo $i.txt" "x" } }
 foreach ($modo in "cerrando la ventana", "sin cerrarla") {
