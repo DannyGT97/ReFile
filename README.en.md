@@ -16,7 +16,7 @@
 - **Copies up to 8 times faster than Windows** when there are many small files.
 - **Your files stay on your PC.** No accounts, no cloud, no telemetry. It only uses the Internet to check GitHub for new versions, and you can turn that off.
 
-> **First version, in development.** There are no published downloads yet. Meanwhile you can [build it](#build).
+> **First version.** It is new: if something does not work as expected, please open an [issue](https://github.com/DannyGT97/ReFile/issues).
 
 ReFile is in English unless your Windows is in Spanish, and you can change it in Settings › Appearance.
 

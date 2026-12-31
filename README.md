@@ -16,7 +16,7 @@
 - **Copia hasta 8 veces más rápido que Windows** cuando hay muchos archivos pequeños.
 - **Tus archivos no salen de tu PC.** Sin cuentas, sin nube y sin telemetría. Solo usa Internet para buscar versiones nuevas en GitHub, y se puede apagar.
 
-> **Primera versión, en desarrollo.** Aún no hay descargas publicadas. Mientras tanto se puede [compilar](#compilar).
+> **Primera versión.** Es nueva: si algo no va como esperas, cuéntalo en una [incidencia](https://github.com/DannyGT97/ReFile/issues).
 
 ## Descargar
 
