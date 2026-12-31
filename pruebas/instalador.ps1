@@ -78,7 +78,9 @@ Close-All
 # Las teclas de verdad: abrir ese sitio por su nombre no pasa por la misma orden.
 Write-Host "      escritorio en marcha: $(@(Get-Process explorer -ErrorAction SilentlyContinue).Count)"
 foreach ($k in @(0x5B, 0), @(0x45, 0), @(0x45, 2), @(0x5B, 2)) { [Prueba.Shell]::keybd_event($k[0], 0, $k[1], [UIntPtr]::Zero); Start-Sleep -Milliseconds 80 }
-$v = Get-Shown '*`[Home *'; Write-Host "      Win+E: $v | Explorador: $(Get-Explorers)"
+$es = '*`[Home *'
+$v = Get-Shown $es; Write-Host "      Win+E: $v"
+Confirm-That "Win+E abre ReFile" ($v -like $es -and (Get-Explorers).Count -eq 0)
 
 Close-All
 Start-Process "shell:ControlPanelFolder"
