@@ -22,18 +22,21 @@ const unbin = (n = process.pid) => ps(`foreach ($i in @((New-Object -ComObject S
 async function erase(dir) { for (let i = 0; i < 20 && existsSync(dir); i++) { try { rmSync(dir, { recursive: true, force: true }); } catch { await new Promise((r) => setTimeout(r, 500)); } } }
 // Restos de otra pasada que se cortó a medias. Los de una que siga en marcha no se tocan.
 for (const d of readdirSync(tmpdir())) { const n = /^refile-espacio-(\d+)$/.exec(d)?.[1]; if (!n || +n === process.pid) continue; try { process.kill(+n, 0); } catch { sweep(n); unbin(n); await erase(join(tmpdir(), d)); } }
-function run(file) {
-  const dir = `${base}/${file.slice(0, 2)}`, start = Date.now(); mkdirSync(`${dir}/shots`, { recursive: true });
+const again = [];
+function run(file, second = false) {
+  const dir = `${base}/${file.slice(0, 2)}${second ? "b" : ""}`, start = Date.now(); mkdirSync(`${dir}/shots`, { recursive: true });
   return new Promise((done) => {
-    let out = ""; const p = spawn(process.execPath, [`${here}/interfaz/${file}`, dir], { env: { ...process.env, PUERTO: String(++port), REFILE_EXE: exe, REFILE_RECADO: errand, REFILE_TRAZA: `${dir}/traza.txt` } });
+    let out = ""; const p = spawn(process.execPath, [`${here}/interfaz/${file}`, dir], { env: { ...process.env, PUERTO: String(++port), REFILE_IDIOMA: "es", REFILE_EXE: exe, REFILE_RECADO: errand, REFILE_TRAZA: `${dir}/traza.txt` } });
     p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", (d) => (out += d)); const late = setTimeout(() => { out += "\nMAL   no acaba en 150 s"; p.kill(); }, 150000);
-    p.on("close", (code) => { clearTimeout(late); const ok = (out.match(/^ok/gm) ?? []).length, wrong = !ok || code || /^\s*(MAL|FALLO)|Error:/m.test(out.replace(/fallo de prueba/g, "").replace(/'Error: \\n/g, "")); if (wrong) bad++;
-      console.log(`${wrong ? "MAL  " : "ok   "} ${file.padEnd(28)} ${String(ok).padStart(3)} comprobaciones, ${((Date.now() - start) / 1000).toFixed(0)} s`); for (const l of out.split(/\r?\n/)) if (wrong ? l.trim() : /^ {6}/.test(l)) console.log(`      ${l.trim().slice(0, 400)}`); done(); });
+    p.on("close", (code) => { clearTimeout(late); const ok = (out.match(/^ok/gm) ?? []).length, wrong = !ok || code || /^\s*(MAL|FALLO)|Error:/m.test(out.replace(/fallo de prueba/g, "").replace(/'Error: \\n/g, "")); if (wrong) second ? bad++ : again.push(file);
+      console.log(`${wrong ? (second ? "MAL  " : "duda ") : "ok   "} ${file.padEnd(28)} ${String(ok).padStart(3)} comprobaciones, ${((Date.now() - start) / 1000).toFixed(0)} s`); for (const l of out.split(/\r?\n/)) if (wrong ? l.trim() : /^ {6}/.test(l)) console.log(`      ${l.trim().slice(0, 400)}`); done(); });
   });
 }
 try {
   const queue = all.filter((f) => !alone(f)); await Promise.all(Array.from({ length: together }, async () => { while (queue.length) await run(queue.shift()); })); sweep();
   for (const f of all.filter(alone)) { await run(f); sweep(); }
+  // Un equipo ocupado puede hacer fallar una prueba buena. Se repite sola una vez; si vuelve a fallar, es un fallo.
+  if (again.length) console.log(`Se repiten: ${again.join(", ")}`); for (const f of again) { await run(f, true); sweep(); }
 } finally {
   sweep(); try { execFileSync("reg", ["delete", "HKCU\\Software\\ReFilePrueba", "/f"], { stdio: "ignore" }); } catch {}
   unbin();

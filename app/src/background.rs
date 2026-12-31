@@ -251,7 +251,8 @@ impl Tongue {
         lang::set_english(match self {
             Tongue::Es => false,
             Tongue::En => true,
-            Tongue::System => !shell::spanish(),
+            // Las pruebas buscan los botones por su texto: que no dependa del idioma del equipo.
+            Tongue::System => !(shell::spanish() || crate::demo().is_some() && std::env::var_os("REFILE_IDIOMA").is_some_and(|l| l == "es")),
         });
     }
 }

@@ -150,6 +150,8 @@ fn present(app: &AppHandle) {
             shell::cloak(h, false);
         } else {
             shell::cloak(h, false);
+            // También por Windows: Tauri cree que sigue a la vista, porque ocultarla no pasó por él, y no haría nada.
+            shell::show_quietly(h);
             let _ = w.unminimize().and_then(|()| w.show()).and_then(|()| w.set_focus());
         }
         log::trace("ventana a la vista");
