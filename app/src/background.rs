@@ -34,6 +34,8 @@ pub fn called_again(app: &AppHandle, args: Vec<String>, cwd: &str) {
                 folders::listen(app, &p);
                 show_at(app, p);
             }
+            // Windows no encontró a quién dar el recado y arrancó otro: no hay nada que enseñar.
+            _ if args.iter().any(|a| a == crate::verb::SERVER) => {}
             _ => show(app), // lo que no es una carpeta ya se lo ha dado al Explorador el otro proceso
         };
     };
@@ -107,6 +109,7 @@ pub fn place_name(path: &Path) -> String {
 
 /// Enseña la ventana en ese sitio.
 pub fn show_at(app: &AppHandle, place: Place) {
+    log::trace(&format!("se pide {place:?}"));
     app.state::<Arc<Core>>().bound.lock().push(place);
     show(app);
     // Si la ventana aún no escucha, lo encontrará apuntado al abrirse.

@@ -1,0 +1,31 @@
+import { connect } from "./conducir.mjs"; import { spawn, execFileSync } from "node:child_process"; import { mkdirSync, writeFileSync, existsSync, renameSync, readdirSync } from "node:fs";
+const S = process.argv[2], PORT = +process.env.PUERTO, dir = `${S}/t${Date.now()}`, root = `${dir}/Bajadas`; mkdirSync(root, { recursive: true });
+writeFileSync(root + "/vieja.png", "estaba antes"); const year = new Date().getFullYear();
+const t = (n, ok) => console.log(ok ? "ok   " : "MAL  ", n); const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const env = { ...process.env, REFILE_DEMO: root.replaceAll("/", "\\"), REFILE_DATOS: `${dir}/datos`.replaceAll("/", "\\"), WEBVIEW2_USER_DATA_FOLDER: `${dir}/wv`.replaceAll("/", "\\"), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` };
+let dead = false; const start = (...args) => { dead = false; const p = spawn(process.env.REFILE_EXE, args, { env, stdio: "inherit" }); p.on("exit", () => (dead = true)); return p; };
+const reg = () => { try { return execFileSync("reg", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", "/v", "ReFilePrueba"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { return ""; } };
+const poll = async (f, ms = 15000) => { const t0 = Date.now(); while (!f() && Date.now() - t0 < ms) await wait(100); return f(); };
+const go = (a, n) => a.js(`[...document.querySelectorAll('#fijos button')][${n}+1].click()`);
+let app = start(); let a = await connect(PORT);
+try {
+  await a.until("document.querySelector('.archivo')"); await go(a, 1); await a.until("document.querySelector('.interruptor')");
+  await a.shot(`${S}/shots/r10-apagado.png`);
+  await a.click("Guardar reglas"); await a.until("document.getElementById('pregunta').open"); t("guardar explica y ofrece ordenar", await a.js("document.getElementById('pregunta').innerText.includes('Guardar no mueve nada')")); await a.js("document.getElementById('pregunta-no').click()"); await wait(400);
+  await a.js("document.querySelector('.interruptor').click()"); await a.until("document.querySelector('.interruptor').checked"); await wait(400);
+  await a.js("[...document.querySelectorAll('#lado button')].find(b=>b.innerText.trim()==='Demostración').click()"); await a.until("document.querySelector('.archivo')");
+  writeFileSync(root + "/foto.png.crdownload", "media"); await wait(3000); renameSync(root + "/foto.png.crdownload", root + "/foto.png"); const t0 = Date.now();
+  while (existsSync(root + "/foto.png") && Date.now() - t0 < 25000) await wait(200);
+  t(`descarga colocada sola (${((Date.now() - t0) / 1000).toFixed(0)} s)`, existsSync(`${root}/Imágenes/${year}/foto.png`)); t("la vieja no se toca", existsSync(root + "/vieja.png")); await wait(600);
+  t("avisa y refresca la lista", await a.js("document.getElementById('brindis').innerText.includes('foto.png') && !!document.querySelector('.lista') && document.querySelector('.lista').innerText.includes('Imágenes')")); 
+  await go(a, 0); await a.until("document.querySelector('.punto')"); await a.shot(`${S}/shots/r10-puntos.png`); await a.click("Devolver"); await a.until("document.getElementById('pregunta').open"); console.log("    ", await a.js("document.getElementById('pregunta-texto').innerText")); await a.js("document.getElementById('pregunta-si').click()"); await a.until("document.querySelector('h1').innerText.includes('de vuelta')");
+  await wait(14000); t("devuelta y no se la vuelve a llevar", existsSync(root + "/foto.png"));
+  await a.js("document.getElementById('v-cerrar').click()"); await wait(2000); t("cerrar la ventana no cierra el programa", !dead);
+  writeFileSync(root + "/factura.pdf", "x"); t("sigue ordenando sin ventana", await poll(() => existsSync(`${root}/Documentos/PDF/${year}/factura.pdf`)));
+  const mem = execFileSync("powershell", ["-NoProfile", "-Command", `[math]::Round((Get-Process -Id ${app.pid}).PrivateMemorySize64/1MB)`], { encoding: "utf8" }).trim(); console.log("     memoria sin ventana:", mem, "MB; auxiliares web:", execFileSync("powershell", ["-NoProfile", "-Command", `@(Get-CimInstance Win32_Process -Filter "ParentProcessId=${app.pid}").Count`], { encoding: "utf8" }).trim());
+  app.kill(); await wait(1500);
+  writeFileSync(root + "/tarde.zip", "llegó con el programa cerrado"); app = start("--segundo-plano"); 
+  t("arranque sin ventana ordena lo llegado estando cerrado", (await poll(() => existsSync(root + "/Comprimidos/tarde.zip"))) && !dead); t("y respeta lo demás", existsSync(root + "/foto.png") && existsSync(root + "/vieja.png"));
+  let win = true; try { await fetch(`http://127.0.0.1:${PORT}/json`); } catch { win = false; } t("sin ventana en segundo plano", !win);
+} catch (e) { console.log("FALLO", e.message, readdirSync(root)); try { await a.shot(`${S}/shots/fallo.png`); } catch {} }
+console.log("consola:", a.errors); app.kill(); process.exit();

@@ -18,6 +18,9 @@
     !insertmacro REFILE_DEVOLVER "Directory\shell\ReFile" "%V"
     !insertmacro REFILE_DEVOLVER "Drive\shell\ReFile" "%V"
     !insertmacro REFILE_DEVOLVER "Directory\Background\shell\ReFile" "%V"
+    ; Los nombres de src/verb.rs: solo los usa ReFile.
+    DeleteRegKey HKCU "Software\Classes\CLSID\{B7D0A3C2-5E0F-4B0B-9C52-7E1C6A9E4F10}"
+    DeleteRegKey HKCU "Software\Classes\CLSID\{B7D0A3C2-5E0F-4B0B-9C52-7E1C6A9E4F11}"
     DeleteRegKey /ifempty HKCU "Software\Classes\Folder\shell"
     DeleteRegKey /ifempty HKCU "Software\Classes\Folder"
     System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'

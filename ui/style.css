@@ -124,6 +124,8 @@ progress::-webkit-progress-value { background: var(--acento); }
 #main { grid-area: m; min-width: 0; min-height: 0; margin: 0 9px 9px 0; border: 1px solid var(--linea); border-radius: 9px; background: var(--panel); overflow: hidden; }
 .hojas { display: flex; height: 100%; }
 .vista { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; height: 100%; min-height: 0; container-type: inline-size; }
+/* Nada se encoge por falta de sitio salvo lo que se desplaza: encogido, se pisa con lo de al lado. */
+.vista > :not(.cuerpo, .partido, .uso) { flex-shrink: 0; }
 .vista + .vista { border-left: 1px solid var(--linea); }
 .sin-foco .herramientas { opacity: .55; }
 .sin-foco .lista [aria-selected=true] { background: var(--encima); }
@@ -337,10 +339,12 @@ dialog ul { margin: 6px 0 0; padding-left: 20px; max-height: 200px; overflow-y: 
 #vistazo-cuerpo pre { justify-self: stretch; align-self: stretch; margin: 0; padding: 14px 18px; overflow: auto; font: 13px/1.5 "Cascadia Mono", Consolas, monospace; user-select: text; outline: 0; }
 .lote { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 8px 12px; align-items: center; } .lote small, .lote .cambios { grid-column: 1 / -1; } .lote .fila { margin: 0; justify-content: stretch; } .lote input { flex: 1; }
 .cambios { max-height: 200px; overflow-y: auto; border: 1px solid var(--linea); border-radius: 6px; padding: 6px 10px; } .cambios div { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .cambios span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#brindis:not(.con-boton) { pointer-events: none; }
 #brindis { position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%); background: var(--tinta); color: var(--solido); padding: 9px 16px; border-radius: 7px; max-width: 70vw; }
 @media (max-width: 900px) { body { grid-template-columns: 185px minmax(0, 1fr); } }
 /* Con la lista estrecha manda el nombre: fuera el número de archivos y barra más corta. */
 @container (max-width: 440px) {
+  .columnas, .archivo { grid-template-columns: 18px minmax(0, 1fr) 72px !important; } [data-col=mtime_ms], .archivo .d:not(.clase, .tam) { display: none !important; }
   .medida { grid-template-columns: 18px minmax(0, 1fr) 68px 28px 44px; gap: 7px; } .medida > :last-child { display: none; }
 }
 /* Lo estrecho es el panel, no la ventana: con dos paneles cada uno se adapta al suyo. */
@@ -352,5 +356,10 @@ dialog ul { margin: 6px 0 0; padding-left: 20px; max-height: 200px; overflow-y: 
   .punto { grid-template-columns: minmax(0, 1fr); } .punto .acciones { justify-content: flex-start; }
   .grupo > .tapa { grid-template-columns: 15px 14px 18px minmax(0, 1fr) 80px 70px; } .tapa .muestra { display: none; }
   .regla .linea { grid-template-columns: 15px minmax(0, 150px) minmax(0, 1fr) minmax(0, 1fr) 96px; }
+}
+/* Ventana baja: se desplaza la pantalla entera, con los botones de abajo siempre a mano. */
+@media (max-height: 700px) {
+  .vista:has(> .cuerpo) { overflow-y: auto; } .vista > .cuerpo { flex: 1 0 auto; overflow: visible; }
+  .vista > .mando { position: sticky; bottom: -2px; padding-bottom: 13px; z-index: 2; background: var(--solido); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

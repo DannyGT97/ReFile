@@ -61,6 +61,16 @@ Add-Type -Namespace Prueba -Name Shell -MemberDefinition @"
 Confirm-That "apagado de serie" (-not (Test-Path $orden))
 $p = Start-Process "$carpeta\refile.exe" -ArgumentList "--carpetas", "si" -PassThru -Wait
 Confirm-That "se enciende" ($p.ExitCode -eq 0 -and (Get-Item $orden).GetValue("") -eq "`"$carpeta\refile.exe`" `"%1`"")
+$recados = "HKCU:\Software\Classes\CLSID\{B7D0A3C2-5E0F-4B0B-9C52-7E1C6A9E4F10}"
+Confirm-That "Windows sabe a quién dar los recados" ((Get-Item $orden).GetValue("DelegateExecute") -eq "{B7D0A3C2-5E0F-4B0B-9C52-7E1C6A9E4F10}" -and (Get-Item "$recados\LocalServer32").GetValue("") -like "*refile.exe*--recados")
+# Las versiones anteriores lo dejaban vacío: al arrancar la nueva se pone al día solo.
+Set-ItemProperty $orden DelegateExecute ""; Remove-Item $recados -Recurse
+$p = Start-Process "$carpeta\refile.exe" -ArgumentList "--segundo-plano" -PassThru; Start-Sleep 5
+Confirm-That "quien viene de una versión anterior pasa a la nueva" ((Get-Item $orden).GetValue("DelegateExecute") -ne "" -and (Test-Path $recados))
+$antes = @(Get-Process refile).Count
+1..3 | ForEach-Object { New-Item -ItemType Directory -Force "$env:TEMP\recado $_" | Out-Null }
+$nuevos = 0; foreach ($n in 1..3) { $t = [Diagnostics.Stopwatch]::StartNew(); Start-Process "$env:TEMP\recado $n"; $ms = $t.ElapsedMilliseconds; 1..15 | ForEach-Object { $nuevos = [Math]::Max($nuevos, @(Get-Process refile -ErrorAction SilentlyContinue).Count - $antes); Start-Sleep -Milliseconds 15 }; Write-Host "      recado ${n}: Windows lo da por hecho en $ms ms" }
+Confirm-That "abrir carpetas no arranca otro ReFile" ($nuevos -eq 0)
 
 Close-All
 Start-Process "C:\Windows"
@@ -120,7 +130,7 @@ for ($i = 0; $i -lt 30 -and (Test-Path "$carpeta\refile.exe"); $i++) { Start-Sle
 Confirm-That "se desinstala" (-not (Test-Path "$carpeta\refile.exe"))
 Confirm-That "y conserva los datos" (Test-Path $datos)
 
-Confirm-That "al desinstalar, las claves se quitan" (-not (Test-Path $orden) -and -not (Test-Path "HKCU:\Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow"))
+Confirm-That "al desinstalar, las claves se quitan" (-not (Test-Path $recados) -and -not (Test-Path $orden) -and -not (Test-Path "HKCU:\Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow"))
 Start-Process "C:\Windows"
 Start-Sleep 6
 $e = Get-Explorers; Write-Host "      tras desinstalar: $e"

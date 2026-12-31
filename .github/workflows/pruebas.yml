@@ -16,7 +16,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -31,6 +31,9 @@ jobs:
       - name: Pruebas
         if: ${{ !inputs.solo_instalador }}
         run: cargo test --workspace
+      # Las mismas que en el PC: node pruebas/espacio.mjs
+      - name: Interfaz, en el espacio de pruebas
+        run: node pruebas/espacio.mjs --juntas 2
       - name: Crear el instalador
         working-directory: app
         run: npx --yes "@tauri-apps/cli@2.13.1" build --bundles nsis --ci

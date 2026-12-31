@@ -4,6 +4,7 @@
 //! no se toca: al quitarlo todo vuelve a como estaba. Si ReFile desapareciera con esto puesto, Windows
 //! no podría abrir ninguna carpeta; por eso solo se ofrece instalado, y el desinstalador lo quita.
 
+use crate::verb;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use windows::Win32::System::Registry::*;
@@ -20,11 +21,11 @@ fn root() -> &'static str {
     if crate::demo().is_some() { r"Software\ReFilePrueba\Classes" } else { r"Software\Classes" }
 }
 
-/// Lo que se cambia y con qué se llama a ReFile en cada caso.
-fn verbs() -> [(String, &'static str); 5] {
+/// Lo que se cambia, con qué se llamaría a ReFile y cuál de los nombres de `verb` lo atiende.
+fn verbs() -> [(String, &'static str, usize); 5] {
     [
-        (r"Folder\shell\open".into(), "%1"), (r"Folder\shell\explore".into(), "%1"), (WIN_E.into(), "shell:MyComputerFolder"),
-        (format!(r"CLSID\{BIN}\shell\open"), "shell:RecycleBinFolder"), (format!(r"CLSID\{COMPUTER}\shell\open"), "shell:MyComputerFolder"),
+        (r"Folder\shell\open".into(), "%1", 0), (r"Folder\shell\explore".into(), "%1", 0), (WIN_E.into(), "shell:MyComputerFolder", 1),
+        (format!(r"CLSID\{BIN}\shell\open"), "shell:RecycleBinFolder", 0), (format!(r"CLSID\{COMPUTER}\shell\open"), "shell:MyComputerFolder", 1),
     ]
 }
 
@@ -113,20 +114,28 @@ pub fn state() -> State {
 }
 
 fn put(root: &str, exe: &Path) -> Result<(), String> {
-    for (verb, arg) in verbs() {
+    let names = verb::names();
+    for name in names {
+        write(&format!(r"{root}\CLSID\{name}"), "", "ReFile")?;
+        write(&format!(r"{root}\CLSID\{name}\LocalServer32"), "", &format!("\"{}\" {}", exe.display(), verb::SERVER))?;
+    }
+    for (verb, arg, name) in verbs() {
         let key = format!(r"{root}\{verb}\command");
         write(&key, "", &format!("\"{}\" \"{arg}\"", exe.display()))?;
-        // Vacío y no ausente: así tapa el de Windows, que si no mandaría sobre la orden.
-        write(&key, "DelegateExecute", "")?;
+        // Tapa el de Windows, que mandaría sobre la orden, y le dice a quién dar el recado.
+        write(&key, "DelegateExecute", names[name])?;
     }
     Ok(())
 }
 
 fn take_away(root: &str) {
-    for (verb, _) in verbs() {
+    for (verb, ..) in verbs() {
         if command(root, &verb).is_some_and(|c| ours(&c)) {
             remove(root, &verb);
         }
+    }
+    for name in verb::names() {
+        remove(root, &format!(r"CLSID\{name}"));
     }
 }
 
@@ -181,6 +190,11 @@ pub fn heal() {
         take_away(r);
         let _ = if able() { set_open(true) } else { Ok(()) };
         tell_windows();
+    }
+    // Puesto por una versión que todavía arrancaba un programa con cada carpeta.
+    let kept = read(HKEY_CURRENT_USER, &format!(r"{r}\Folder\shell\open\command"), "DelegateExecute");
+    if state().open && able() && kept.as_deref() != Some(verb::names()[0]) {
+        let _ = set_open(true);
     }
     if lost(MENU[0]) {
         let _ = set_menu(true);
@@ -295,9 +309,10 @@ mod tests {
         let exe = Path::new(r"C:\Un sitio\refile.exe");
         put(&r, exe).unwrap();
         assert_eq!(there(r"Folder\shell\open").unwrap(), r#""C:\Un sitio\refile.exe" "%1""#);
-        assert_eq!(read(HKEY_CURRENT_USER, &format!(r"{r}\{WIN_E}\command"), "DelegateExecute").unwrap(), "");
+        assert_eq!(read(HKEY_CURRENT_USER, &format!(r"{r}\{WIN_E}\command"), "DelegateExecute").unwrap(), verb::names()[1]);
+        assert!(read(HKEY_CURRENT_USER, &format!(r"{r}\CLSID\{}\LocalServer32", verb::names()[0]), "").unwrap().ends_with("--recados"));
         take_away(&r);
-        for (v, _) in verbs() {
+        for (v, ..) in verbs() {
             assert!(there(&v).is_none(), "{v}");
         }
         assert_eq!(read(HKEY_CURRENT_USER, &format!(r"{r}\Folder"), "suyo").unwrap(), "x");

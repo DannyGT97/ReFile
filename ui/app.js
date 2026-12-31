@@ -160,6 +160,10 @@ let toastTimer;
 function toast(text, act) {
   $("brindis").replaceChildren(h("span", {}, String(text)), ...(act ? [h("button", { className: "boton", onclick: () => { $("brindis").hidden = true; act[1](); } }, act[0])] : []));
   $("brindis").hidden = false;
+  $("brindis").classList.toggle("con-boton", !!act);
+  // Por encima de la barra de botones de abajo, si la hay: tapados no se pueden pulsar.
+  const bars = [...document.querySelectorAll(".vista > .mando, .vista > .pie")].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect().top);
+  $("brindis").style.bottom = `${innerHeight - Math.min(innerHeight - 16, ...bars) + 10}px`;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => ($("brindis").hidden = true), act ? 9000 : 5000);
 }
@@ -539,12 +543,15 @@ let sessionText = "";
 function keepSession() {
   clearTimeout(sessionTimer);
   sessionTimer = setTimeout(() => {
-    // Medir o comparar un disco entero al abrir sería una mala sorpresa: se guarda su carpeta.
-    const calm = (l) => (l && !["usage", "repeated"].includes(l.type) ? l : l ? dir(l.path) : null);
-    const session = { tabs: tabs.filter((t) => t.loc).map((t) => ({ loc: calm(t.loc), second: calm(t.second?.loc ?? t.asleep?.second) })), active: tabs.indexOf(top(active)) };
-    const text = JSON.stringify(session);
-    if (text !== sessionText) { sessionText = text; invoke("save_session", { session }).catch(() => {}); }
+    if (active) saveSession();
   }, 300);
+}
+function saveSession() {
+  // Medir o comparar un disco entero al abrir sería una mala sorpresa: se guarda su carpeta.
+  const calm = (l) => (l && !["usage", "repeated"].includes(l.type) ? l : l ? dir(l.path) : null);
+  const session = { tabs: tabs.filter((t) => t.loc).map((t) => ({ loc: calm(t.loc), second: calm(t.second?.loc ?? t.asleep?.second) })), active: tabs.indexOf(top(active)) };
+  const text = JSON.stringify(session);
+  return text === sessionText ? null : invoke("save_session", { session }).then(() => { sessionText = text; }, () => {});
 }
 
 /** Si la ruta no cabe se pliega por la izquierda: lo importante es dónde estás. */
@@ -1148,7 +1155,7 @@ async function lookAround() {
 }
 setInterval(lookAround, 2000);
 // La ventana puede llevar horas preparada y oculta: al salir, que no enseñe lo de entonces.
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { lookAround(); sidebar().then(chrome); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { lookAround(); sidebar().then(() => active && chrome()); } });
 
 // ── Uso del disco ────────────────────────────────────────
 /** Reparte rectángulos proporcionales lo más cuadrados posible. `items` va de mayor a menor. */
@@ -1988,20 +1995,45 @@ document.addEventListener("keydown", (e) => {
 
 // La ventana no se enseña hasta que hay algo que ver; si un disco tarda en despertar, no se le espera.
 const atMost = (ms, work) => Promise.race([work, new Promise((r) => setTimeout(r, ms))]);
-const side = sidebar();
+let side = sidebar();
 const [{ session }] = await Promise.all([invoke("get_settings"), hearing, atMost(200, side)]);
 // Vuelven las pestañas de la última vez; si no hay, la primera carpeta anclada. Lo que se haya pedido
 // ver va lo primero: las demás se leen al pulsarlas.
 const valid = (l) => l && (l.type === "dir" ? typeof l.path === "string" : ["home", "points", "rules", "bin", "settings"].includes(l.type));
-const saved = (Array.isArray(session?.tabs) ? session.tabs : []).filter((t) => valid(t?.loc)).slice(0, 50);
-for (const t of saved) sleepingTab(t.loc, valid(t.second) ? t.second : null);
-const first = (async () => {
-  await visitBound();
+let last; // la sesión con la que se ha puesto la ventana
+function layOut(session) {
+  const saved = (Array.isArray(session?.tabs) ? session.tabs : []).filter((t) => valid(t?.loc)).slice(0, 50);
+  // Solo «Inicio» es lo que queda al cerrarlas todas: no hace falta conservarla si se pide una carpeta.
+  last = { active: session?.active, empty: saved.length === 1 && saved[0].loc.type === "home" && !valid(saved[0].second) };
+  if (!last.empty) for (const t of saved) sleepingTab(t.loc, valid(t.second) ? t.second : null);
+}
+/** Si no se ha pedido ver nada en concreto, por donde se iba. */
+async function land() {
   if (active) return;
-  if (tabs.length) { activate(tabs[session.active] ?? tabs[0]); return active.waking; }
+  if (tabs.length) { activate(tabs[last.active] ?? tabs[0]); return active.waking; }
   const { folders } = await side;
-  await newTab(folders.length ? dir(folders[0].path) : HOME);
-})();
+  await newTab(last.empty || !folders.length ? HOME : dir(folders[0].path));
+}
+/** La ventana se ha cerrado, pero espera oculta: se queda como recién abierta, sin nada cargado. */
+async function stow() {
+  if (await invoke("window_open")) return;
+  clearTimeout(sessionTimer);
+  if (active) await saveSession();
+  for (const d of document.querySelectorAll("dialog[open]")) d.close();
+  document.querySelector(".menu")?.close?.();
+  $("brindis").hidden = true;
+  const { session } = await invoke("get_settings");
+  active = null;
+  for (const t of tabs.splice(0)) t.box.remove();
+  layOut(session);
+  $("pestanas").replaceChildren();
+  $("navegar").replaceChildren();
+}
+listen("guardada", () => (visiting = visiting.then(stow).catch(toast)));
+listen("vuelve", () => (visiting = visiting.then(async () => { await visitBound(); await land(); }).catch(toast)));
+layOut(session);
+// Si se está preparando para luego, no se lee ninguna carpeta: aún no se sabe cuál hará falta.
+const first = visitBound().then(async () => { if (await invoke("window_open")) await land(); });
 await atMost(400, first);
 // Pintado de verdad en la ventana, que la primera vez tarda bastante más que montar la página.
 const painted = new Promise((r) => new PerformanceObserver((l) => l.getEntriesByName("first-contentful-paint").length && r()).observe({ type: "paint", buffered: true }));

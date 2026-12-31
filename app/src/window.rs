@@ -1,14 +1,14 @@
 //! La ventana: solo una, creada fuera de la vista y enseñada cuando ya ha pintado.
 //!
-//! Cerrarla la destruye. Si Windows abre las carpetas con ReFile, se prepara otra enseguida y espera
-//! oculta: crearla cuesta medio segundo o más, y enseñar una lista, nada.
+//! Crearla cuesta medio segundo o más, y enseñar una que ya está, nada. Por eso, si Windows abre las
+//! carpetas con ReFile, cerrarla solo la oculta y la interfaz se queda como recién abierta.
 
 use crate::{Core, folders, log, shell};
 use parking_lot::Mutex;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
 use std::time::Duration;
-use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 #[derive(Clone, Copy, Default, PartialEq)]
 enum Stage {
@@ -43,9 +43,14 @@ pub fn show(app: &AppHandle) {
     make(app);
 }
 
-/// Deja una lista para la próxima vez, si merece la pena la memoria que gasta.
+/// ¿Merece la pena la memoria que gasta una ventana lista?
+fn kept(app: &AppHandle) -> bool {
+    state(app).stays() && folders::state().open
+}
+
+/// Deja una lista para la próxima vez.
 pub fn prepare(app: &AppHandle) {
-    if state(app).stays() && folders::state().open {
+    if kept(app) {
         make(app);
     }
 }
@@ -67,6 +72,7 @@ fn make(app: &AppHandle) {
                 Stage::None => *stage = Stage::Loading,
             }
         }
+        log::trace("se crea la ventana");
         let mine = core.window.count.fetch_add(1, SeqCst) + 1;
         if let Err(e) = create(&app) {
             log::note(&format!("No se ha podido crear la ventana: {e}"));
@@ -122,6 +128,8 @@ fn present(app: &AppHandle) {
         if !seen {
             shell::hide(h);
             shell::cloak(h, false);
+            log::trace("ventana oculta");
+            let _ = app.emit("guardada", ());
             return;
         }
         shell::refresh_backdrop(h); // recién creada también puede salir con el fondo del otro tema
@@ -133,6 +141,8 @@ fn present(app: &AppHandle) {
             shell::cloak(h, false);
             let _ = w.unminimize().and_then(|()| w.show()).and_then(|()| w.set_focus());
         }
+        log::trace("ventana a la vista");
+        let _ = app.emit("vuelve", ());
     });
 }
 
@@ -152,9 +162,21 @@ fn rest(w: &WebviewWindow, on: bool) {
     });
 }
 
-/// El usuario ha cerrado la ventana.
-pub fn closing(app: &AppHandle) {
-    state(app).window.wanted.store(false, SeqCst);
+/// El usuario ha cerrado la ventana. Devuelve si solo hay que ocultarla.
+pub fn closing(app: &AppHandle) -> bool {
+    let core = state(app);
+    core.window.wanted.store(false, SeqCst);
+    let hide = *core.window.stage.lock() == Stage::Ready && kept(app);
+    if hide {
+        present(app);
+    }
+    hide
+}
+
+/// La interfaz lo pregunta antes de recoger: pueden haber vuelto a pedirla mientras se cerraba.
+#[tauri::command]
+pub async fn window_open(app: AppHandle) -> bool {
+    open(&app)
 }
 
 /// Ya no existe. Si mientras se cerraba han pedido verla otra vez, se hace otra.

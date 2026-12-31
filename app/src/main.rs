@@ -9,6 +9,7 @@ mod notice;
 mod select;
 mod shell;
 mod updates;
+mod verb;
 mod window;
 
 use refile_core::bin::{self, Emptied, Trashed};
@@ -929,6 +930,7 @@ fn main() {
     settings.language.apply(); // antes de crear las reglas de fábrica
     let settings = Mutex::new(settings);
     let hidden = std::env::args().any(|a| a == background::HIDDEN);
+    let errand = std::env::args().any(|a| a == verb::SERVER);
     let core = Core {
         settings, hidden, updates: Default::default(), bound: Mutex::new(bound), window: Default::default(),
         store: Store::open(dir).expect("no se puede crear la carpeta de datos"), guard,
@@ -962,7 +964,7 @@ fn main() {
             let file = percent_encoding::percent_decode_str(parts.next().unwrap_or("")).decode_utf8_lossy().into_owned();
             let answer = move |body: Option<Vec<u8>>| {
                 let reply = tauri::http::Response::builder()
-                    .status(if body.is_some() { 200 } else { 404 })
+                    .status(if body.is_some() { 200 } else { 204 }) // sin icono propio no es un error
                     .header("Content-Type", "image/bmp")
                     .header("Cache-Control", if body.is_some() { "max-age=600" } else { "no-store" });
                 responder.respond(reply.body(body.unwrap_or_default()).expect("cabeceras fijas"));
@@ -984,14 +986,18 @@ fn main() {
         .on_window_event(|window, event| {
             match event {
                 tauri::WindowEvent::ThemeChanged(_) => background::theme_changed(window),
-                tauri::WindowEvent::CloseRequested { .. } => window::closing(window.app_handle()),
+                tauri::WindowEvent::CloseRequested { api, .. } => {
+                    if window::closing(window.app_handle()) {
+                        api.prevent_close();
+                    }
+                }
                 tauri::WindowEvent::Destroyed => window::gone(window.app_handle()),
                 _ => {}
             }
         })
         .manage(Arc::new(core))
         .invoke_handler(tauri::generate_handler![
-            places, list_dir, open_path, reveal, new_folder, rename, recycle, clip_files, paste, transfer_to, taken, drag_out, bin_list, bin_restore, bin_erase, undo, search, stop_search, measure, stamps, read_text, properties, open_with, terminal, unlock, extract, peek_inside, compress, usage, usage_known, usage_tick, usage_forget, archive_remove, archive_rename, archive_add, mount, eject, repeated, recycle_spares, analyze, apply, cancel, checkpoints, restore_chain, restore, discard, get_rules, pick_folder, background::get_settings, background::set_stay, background::set_remember, background::save_session, background::pin, background::set_autostart, background::open_page, folders::folders_state, folders::set_folders, folders::set_folder_menu, background::set_updates, background::set_notify, background::note, background::open_log, background::undo_tidied, background::bound, window::ready, background::set_theme, background::set_language, background::language, updates::update_state, updates::update_check, updates::update_install, default_rules, save_rules
+            places, list_dir, open_path, reveal, new_folder, rename, recycle, clip_files, paste, transfer_to, taken, drag_out, bin_list, bin_restore, bin_erase, undo, search, stop_search, measure, stamps, read_text, properties, open_with, terminal, unlock, extract, peek_inside, compress, usage, usage_known, usage_tick, usage_forget, archive_remove, archive_rename, archive_add, mount, eject, repeated, recycle_spares, analyze, apply, cancel, checkpoints, restore_chain, restore, discard, get_rules, pick_folder, background::get_settings, background::set_stay, background::set_remember, background::save_session, background::pin, background::set_autostart, background::open_page, folders::folders_state, folders::set_folders, folders::set_folder_menu, background::set_updates, background::set_notify, background::note, background::open_log, background::undo_tidied, background::bound, window::ready, window::window_open, log::trace_page, background::set_theme, background::set_language, background::language, updates::update_state, updates::update_check, updates::update_install, default_rules, save_rules
         ])
         .setup(move |app| {
             let temp = app.state::<Arc<Core>>().temp();
@@ -1010,7 +1016,11 @@ fn main() {
             if cfg!(not(debug_assertions)) && shell::autostart() {
                 let _ = shell::set_autostart(true);
             }
-            if !hidden {
+            // En las pruebas también, pero con otros nombres.
+            verb::listen(app.handle());
+            // Si lo arranca Windows para darle un recado, la ventana la abrirá el recado.
+            if errand {
+            } else if !hidden {
                 for p in app.state::<Arc<Core>>().bound.lock().iter() {
                     folders::listen(app.handle(), p);
                 }
