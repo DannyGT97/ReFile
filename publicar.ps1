@@ -4,7 +4,8 @@ No sube nada: al acabar dice cómo hacerlo.
 
     .\publicar.ps1                      usa la versión de Cargo.toml
 
-Lo que verá quien actualice sale del apartado de esa versión en NOVEDADES.md.
+Lo que verá quien actualice sale del apartado de esa versión en CHANGELOG.md. Todo lo que
+acompaña a una versión va solo en inglés: notas, nombres y etiquetas de los archivos.
 La contraseña de la clave se pide al principio; después ya no hace falta estar delante.
 
 La primera vez hay que decir dónde está la clave privada, que no va en el repositorio:
@@ -34,9 +35,9 @@ if ($config.plugins.updater.pubkey -ne $publica) { throw "La clave pública de a
 $dentro = (Resolve-Path -LiteralPath $Clave).Path.StartsWith("$PSScriptRoot\", "OrdinalIgnoreCase")
 if ($dentro) { throw "La clave privada está dentro del proyecto. Sácala antes de publicar" }
 
-$apartado = [regex]::Match((Get-Content NOVEDADES.md -Raw -Encoding UTF8), ('(?ms)^## ' + [regex]::Escape($version) + '\s*?$(.*?)(?=^## |\z)'))
+$apartado = [regex]::Match((Get-Content CHANGELOG.md -Raw -Encoding UTF8), ('(?ms)^## ' + [regex]::Escape($version) + '\s*?$(.*?)(?=^## |\z)'))
 $notas = $apartado.Groups[1].Value.Replace("`r", "").Trim()
-if (-not $notas) { throw "Falta el apartado '## $version' en NOVEDADES.md" }
+if (-not $notas) { throw "Falta el apartado '## $version' en CHANGELOG.md" }
 
 Write-Host "ReFile $version" -ForegroundColor Magenta
 # La contraseña no se guarda en ningún sitio. Se prueba ya, firmando un archivo de nada.
@@ -66,7 +67,7 @@ try { Invoke-Checked "la compilación" { npx --yes $cli build --bundles nsis --c
 $salida = "target\publicar\v$version"
 if (Test-Path $salida) { Remove-Item $salida -Recurse -Force -Confirm:$false }
 New-Item -ItemType Directory $salida | Out-Null
-Copy-Item "target\release\bundle\nsis\ReFile_${version}_x64-setup.exe" "$salida\ReFile-instalador.exe"
+Copy-Item "target\release\bundle\nsis\ReFile_${version}_x64-setup.exe" "$salida\ReFile-installer.exe"
 Copy-Item "target\release\refile.exe" "$salida\ReFile-portable.exe"
 
 foreach ($exe in Get-ChildItem $salida -Filter *.exe) {
@@ -87,7 +88,7 @@ $ficha = [ordered]@{
     notes = $notas
     pub_date = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
     platforms = [ordered]@{
-        "windows-x86_64" = Get-Entry "ReFile-instalador.exe"
+        "windows-x86_64" = Get-Entry "ReFile-installer.exe"
         "windows-x86_64-portable" = Get-Entry "ReFile-portable.exe"
     }
 }
