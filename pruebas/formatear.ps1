@@ -25,6 +25,10 @@ function Test-Formato([string]$que, [hashtable]$con) {
     if ($LASTEXITCODE -eq 0 -and $s -match "1 passed") { Write-Host "ok    $que" } else { Write-Host "MAL   $que"; $script:mal++; $s -split "`n" | Select-Object -Last 25 | ForEach-Object { Write-Host "        $($_.TrimEnd())" } }
 }
 $exe = (Resolve-Path target\debug\refile.exe).Path
+# PRUEBA
+foreach ($c in @{ AllocationUnitSize = 4096 }, @{ Compress = $false; ShortFileNameSupport = $false }, @{ UseLargeFRS = $true }, @{ NoTrim = $true }, @{ DisableHeatGathering = $true }, @{}) { try { Get-Volume -DriveLetter V | Format-Volume -FileSystem NTFS -Full @c | Out-Null; Write-Host "ok    PS $($c.Keys)" } catch { Write-Host "MAL   PS $($c.Keys): $($_.Exception.Message)" } }
+"`n" | format.com V: /FS:NTFS /V:COM /Y 2>&1 | Select-Object -Last 14 | ForEach-Object { Write-Host "      Windows: com $_" }; Write-Host "ok    com $LASTEXITCODE $((Get-Volume -DriveLetter V).FileSystemLabel)"
+try { $w = Get-CimInstance Win32_Volume -Filter "DriveLetter='V:'"; $x = Invoke-CimMethod -InputObject $w -MethodName Format -Arguments @{ FileSystem = "NTFS"; QuickFormat = $false; Label = "WIN32" }; Write-Host "ok    Win32_Volume $($x.ReturnValue) $((Get-Volume -DriveLetter V).FileSystemLabel)" } catch { Write-Host "MAL   Win32_Volume $($_.Exception.Message)" }
 Test-Formato "exFAT rápido" @{ FS = "exFAT"; NOMBRE = "FOTOS" }
 Test-Formato "NTFS rápido, pidiendo permiso a Windows" @{ FS = "NTFS"; NOMBRE = "Mis cosas de ñandú"; REFILE_EXE = $exe }
 Test-Formato "FAT32 rápido" @{ FS = "FAT32"; NOMBRE = "" }
