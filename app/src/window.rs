@@ -105,9 +105,11 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
     let w = b
         .theme(theme.into()).visible(false).focused(!crate::unseen()).skip_taskbar(crate::unseen()).build()?;
     let h = w.hwnd()?.0 as isize;
+    let app3 = app.clone();
+    shell::on_drives(move || { let _ = app3.emit("discos", ()); });
     let app2 = app.clone();
     app.run_on_main_thread(move || {
-        shell::hush_autoplay(h);
+        shell::hear_windows(h);
         crate::glass::probe();
         // Abierta pero tapada, y no oculta: una ventana oculta no pinta nada.
         if *state(&app2).window.stage.lock() == Stage::Loading {

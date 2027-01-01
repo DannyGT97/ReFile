@@ -346,7 +346,7 @@ const otherPane = (pane) => { const t = top(pane); return t.second ? (pane === t
 
 /** Cambia lo que enseña un panel. `parts` son los hijos de la vista. */
 function show(tab, title, glyphName, ...parts) {
-  Object.assign(tab, { title, glyph: glyphName, filter: null, shows: null, update: null, redo: null, news: null, step: null });
+  Object.assign(tab, { title, glyph: glyphName, filter: null, shows: null, update: null, redo: null, news: null, step: null, drives: null });
   tab.node.replaceChildren(...parts.flat().filter(Boolean));
   if (top(tab) === top(active)) chrome();
 }
@@ -413,17 +413,25 @@ async function eject(letter) {
 /** Va a un sitio dentro del panel. `mode`: undefined apunta en el historial; "stay" no. */
 async function go(tab, loc, mode, pick) {
   if (!tab) return newTab(loc); // recién enseñada, aún no hay ninguna pestaña
+  // Manda lo último que se ha pedido, aunque lo anterior tarde más en cargar. Poner al día lo que se ve no cuenta
+  // como pedir nada: no estorba a quien ya va a otro sitio.
+  if (mode && tab.going && same(tab.loc, loc) && !same(tab.going, loc)) return false;
+  const turn = (tab.turn = (tab.turn ?? 0) + 1), late = () => tab.turn !== turn;
+  tab.going = loc;
   let data;
   const load = {
     dir: () => withKey(() => invoke("list_dir", { path: loc.path })), points: () => invoke("rescues"), rules: loadRules, home: () => invoke("places"), format: () => invoke("format_drives"), bin: () => invoke("bin_list"), settings: async () => ({ ...(await invoke("get_settings")), folders: await invoke("folders_state") }),
     usage: async () => ((await invoke("usage_known", { root: loc.path })) ? invoke : (c, a) => busy(tr("Midiendo carpetas"), true, c, a))("usage", { root: loc.path, path: loc.at, again: !!loc.fresh || mode === "again" }), repeated: () => findRepeated(loc.path),
   };
   try { data = await load[loc.type](); } catch (e) {
+    if (late()) return false;
+    tab.going = null;
     toast(e);
     if (!tab.loc && loc.type !== "home") return go(tab, HOME);
     return false;
   }
-  tab.asleep = null;
+  if (late()) return false;
+  tab.going = tab.asleep = null;
   if (loc.type === "dir") loc = dir(data.path);
   if (loc.type === "usage") loc = usageOf(loc.path, data.view.path);
   if (!mode && tab.loc && !same(tab.loc, loc)) { tab.back.push(tab.loc); tab.fwd = []; }
@@ -599,8 +607,26 @@ let pins = [];
 const pin = async (path, on) => {
   try { await invoke("pin", { path, on }); await sidebar(); chrome(); toast(on ? tr`${label(path)} anclada` : tr`${label(path)} desanclada`); } catch (e) { toast(e); }
 };
+let discs = null; // los del lateral, para saber si han cambiado
+const marks = (p) => p.volumes.map((v) => `${v.letter}|${v.label}|${v.filesystem}|${v.total}`);
+/** Han conectado o quitado algo: se pone al día lo que enseña discos. */
+async function drivesChanged() {
+  if (document.hidden) return; // al volver a verse se mira de todas formas
+  const before = discs, p = await invoke("places").catch(() => null);
+  for (const t of panes()) t.drives?.();
+  if (!p || !before || marks(p).join() === before.join()) return;
+  await sidebar();
+  const now = new Set(p.volumes.map((v) => v.letter)), gone = before.map((m) => m[0]).filter((l) => !now.has(l));
+  for (const t of panes()) {
+    if (t.loc?.type === "home") await go(t, t.loc, "stay");
+    else if (gone.includes(t.loc?.path?.[0]?.toUpperCase()) && /^[a-z]:/i.test(t.loc.path)) { const [l] = t.loc.path; if (await go(t, HOME, "stay")) toast(tr`${`${l.toUpperCase()}:`} ya no está conectado`); }
+  }
+  if (active) chrome();
+}
+listen("discos", () => drivesChanged().catch(() => {}));
 async function sidebar() {
   const p = await invoke("places");
+  discs = marks(p);
   pins = p.pins.map((f) => f.path);
   for (const f of p.folders) known.set(f.path.toLowerCase(), tr(f.name));
   const entry = (name, label, loc, pinned, ...extra) => h("button", { ...link(loc, pinned, p.discs.find((l) => loc.path === `${l}:\\`)), "data-loc": JSON.stringify(loc), title: loc.path ?? label }, glyph(name), h("span", {}, label), extra);
@@ -707,6 +733,12 @@ function formatView(tab, all) {
   }
   show(tab, title, "disco", body, h("div", { className: "mando" }, said_, act));
   tab.step = step;
+  // Conectan o quitan un disco con esta pantalla abierta: se vuelve a leer, sin perder el que se estaba mirando.
+  const ids = (l) => l.map((x) => `${x.drive.letter}|${x.drive.device}|${x.drive.volume}|${x.drive.total}|${x.drive.filesystem}`).join();
+  tab.drives = async () => {
+    const now = formatting ? null : await invoke("format_drives").catch(() => null);
+    if (now && !formatting && tab.step === step && ids(now) !== ids(all)) go(tab, formatOf(it.drive.letter), "stay");
+  };
   draw();
 }
 

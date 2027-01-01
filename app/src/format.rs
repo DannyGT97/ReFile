@@ -546,4 +546,53 @@ mod tests {
         assert!(now.filesystem.eq_ignore_ascii_case(&fs) && now.label.eq_ignore_ascii_case(&label) && now.serial != d.serial, "{now:?}");
         assert!(!PathBuf::from(format!("{letter}:\\antes.txt")).exists());
     }
+
+    /// Como `formatear_de_verdad`, pero con un USB de un PC normal, por donde pasa el programa: copia, permiso de
+    /// Windows, formateo y devolver la copia. Solo con el identificador exacto del USB puesto a mano, y solo si es
+    /// extraíble, pequeño y no es de Windows (`pruebas/usb.ps1`).
+    #[test]
+    #[ignore = "borra un USB de verdad: hay que decirle cuál"]
+    fn formatear_este_usb() {
+        let var = |n: &str| std::env::var(n).ok().filter(|v| !v.is_empty());
+        let (Some(volume), Some(exe)) = (var("REFILE_USB"), var("REFILE_EXE")) else { return };
+        let all = drives().unwrap();
+        let d = all.iter().find(|d| d.volume.eq_ignore_ascii_case(&volume)).expect("ese USB no está").clone();
+        println!("{d:?}");
+        assert!(d.kind == 2 && d.bus == 7 && !d.system && d.neighbours.is_empty() && d.total < 32 << 30, "no es un USB pequeño");
+        assert_eq!(rules::refuse(&d, &keep(None)), None);
+        let (fs, label, letter) = (var("FS").unwrap(), var("NOMBRE").unwrap_or_default(), d.letter.unwrap());
+        let root = root_of(letter);
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let job = refile_core::Job { progress: &|_, _, _| {}, cancel: &cancel };
+        // Con el sitio de la copia puesto, se guarda y se comprueba antes, y al final se devuelve.
+        let copy = var("COPIA").map(|to| {
+            let r = rescue::make(&d, &root, &PathBuf::from(to), u64::MAX, &job).unwrap();
+            assert!(r.done && r.current(&root, &job));
+            println!("copia: {} archivos, {} bytes", r.files, r.bytes);
+            r
+        });
+        let order = Order { drive: d.clone(), filesystem: fs.clone(), label: label.clone(), full: var("COMPLETO").is_some(), force: false };
+        let seen = parking_lot::Mutex::new(vec![]);
+        let start = std::time::Instant::now();
+        // Con otro número de serie, el que tiene permisos tampoco lo toca.
+        if var("CAMBIADO").is_some() {
+            let other = Order { drive: Drive { serial: d.serial ^ 1, ..d.clone() }, ..order.clone() };
+            println!("cambiado: {:?}", launch(&PathBuf::from(&exe), &other, |_| {}));
+            assert_eq!(drives().unwrap().iter().find(|x| x.letter == Some(letter)).unwrap().serial, d.serial, "sigue intacto");
+        }
+        let done = launch(&PathBuf::from(&exe), &order, |n| seen.lock().push(n));
+        seen.lock().dedup();
+        println!("hecho en {:?}: {done:?}; avance: {:?}", start.elapsed(), seen.lock());
+        done.unwrap();
+        let now = drives().unwrap().into_iter().find(|x| x.letter == Some(letter)).expect("sigue con su letra");
+        println!("{now:?}");
+        assert!(now.filesystem.eq_ignore_ascii_case(&fs) && now.label.eq_ignore_ascii_case(&label) && now.serial != d.serial);
+        let left: Vec<_> = std::fs::read_dir(&root).unwrap().flatten().map(|e| e.file_name()).filter(|n| !n.eq_ignore_ascii_case("System Volume Information")).collect();
+        assert!(left.is_empty(), "queda {left:?}");
+        if let Some(c) = copy {
+            let back = rescue::load(&c.dir).unwrap().give_back(&root, &|_| Ok(()), &job).unwrap();
+            println!("devueltos: {}, fallos: {:?}", back.files, back.failed.len());
+            assert!(back.failed.is_empty() && back.files as u64 == c.files);
+        }
+    }
 }

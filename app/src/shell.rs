@@ -319,14 +319,39 @@ impl Drop for Disc {
     }
 }
 
-/// Con nuestra ventana delante, evita que Windows abra el Explorador al montar una imagen: ya la enseña ReFile.
-pub fn hush_autoplay(window: isize) {
+/// Qué hacer cuando se conecta o se quita un disco.
+static DRIVES: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>> = std::sync::OnceLock::new();
+
+pub fn on_drives(act: impl Fn() + Send + Sync + 'static) {
+    let _ = DRIVES.set(Box::new(act));
+}
+
+/// Windows avisa varias veces por cada disco, y a veces antes de que se pueda leer: se espera a que calle.
+fn drives_changed() {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    let mine = LAST.fetch_add(1, Ordering::Relaxed) + 1;
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        if LAST.load(Ordering::Relaxed) == mine && let Some(act) = DRIVES.get() {
+            act();
+        }
+    });
+}
+
+/// Escucha lo que Windows le cuenta a la ventana. Con ella delante, evita que abra el Explorador al montar una
+/// imagen, que ya la enseña ReFile; y avisa cuando aparecen o desaparecen discos.
+pub fn hear_windows(window: isize) {
     use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
     use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
-    use windows::Win32::UI::WindowsAndMessaging::RegisterWindowMessageW;
+    use windows::Win32::UI::WindowsAndMessaging::{RegisterWindowMessageW, WM_DEVICECHANGE};
     unsafe extern "system" fn hook(h: HWND, msg: u32, w: WPARAM, l: LPARAM, _: usize, ask: usize) -> LRESULT {
         if msg == ask as u32 {
             return LRESULT(1); // «no, gracias»
+        }
+        // Ha llegado uno, se ha ido otro o ha cambiado la lista de aparatos.
+        if msg == WM_DEVICECHANGE && matches!(w.0, 0x8000 | 0x8004 | 0x0007) {
+            drives_changed();
         }
         // SAFETY: se pasa tal cual lo que ha llegado.
         unsafe { DefSubclassProc(h, msg, w, l) }
