@@ -79,7 +79,9 @@ fn cancelar_no_deja_archivos_a_medias() {
             cancel.store(true, Ordering::Relaxed);
         }
     };
-    let r = transfer(&[big.clone()], b.path(), true, Clash::Keep, &|_| Ok(()), &Job { progress: &stop, cancel: &cancel }).unwrap();
+    // Mover dentro del mismo disco es cambiar de nombre: no hay nada que cortar a medias. Entonces, copiar.
+    let apart = a.path().components().next() != b.path().components().next();
+    let r = transfer(&[big.clone()], b.path(), apart, Clash::Keep, &|_| Ok(()), &Job { progress: &stop, cancel: &cancel }).unwrap();
     assert!(r.cancelled && r.finished.is_empty() && big.exists());
     assert!(!b.path().join("grande.bin").exists());
 }
