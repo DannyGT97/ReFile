@@ -522,6 +522,13 @@ mod tests {
             assert_eq!(find().serial, d.serial, "con un archivo abierto no se toca");
             return;
         }
+        if std::env::var_os("NO_SE_PUEDE").is_some() {
+            let done = carry_out(&order, |_| {});
+            println!("se niega: {done:?}");
+            assert_eq!(done, Err(REFUSED));
+            assert_eq!(find().serial, d.serial, "y no se toca");
+            return;
+        }
         // Con cualquier dato cambiado no lo toca.
         for wrong in [Drive { serial: d.serial ^ 1, ..d.clone() }, Drive { total: d.total + 1, ..d.clone() }, Drive { device: "otro".into(), ..d.clone() }] {
             assert_eq!(carry_out(&Order { drive: wrong, ..order.clone() }, |_| {}), Err(CHANGED));
