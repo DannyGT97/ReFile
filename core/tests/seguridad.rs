@@ -439,3 +439,47 @@ fn las_carpetas_con_el_nombre_antiguo_no_se_tocan() {
     let plan = l.plan(true);
     assert!(plan.ops.is_empty(), "{:?}", plan.ops);
 }
+
+/// Cambiar la regla de «Imágenes/{año}» a «Imágenes» deja vacía la carpeta del año: se quita, y al volver atrás está.
+#[test]
+fn las_carpetas_que_quedan_vacias_se_quitan_y_vuelven() {
+    let l = lab(&[
+        ("Imágenes/2026/a.png", "a"), ("Imágenes/2026/b.png", "b"), ("Viejo/dentro/mas/c.png", "c"),
+        ("Mezcla/d.png", "d"), ("Mezcla/se queda.qqq", "q"), ("Oculta/e.png", "e"), ("Oculta/desktop.ini", "x"),
+    ]);
+    fs::create_dir_all(l.root.join("Vacía de antes")).unwrap();
+    fs::create_dir_all(l.root.join("Viejo/otra vacía")).unwrap();
+    refile_core::winfs::hide(&l.root.join("Oculta/desktop.ini"));
+    let before = l.photo();
+    let mut rules = defaults();
+    for r in rules.iter_mut().filter(|r| r.extensions.iter().any(|e| e == "png")) {
+        r.action = refile_core::rules::Action::Move { folder: "Imágenes".into() };
+    }
+    let plan = build(&l.root, &rules, &Options { recursive: true, duplicates: true }, &l.job()).unwrap();
+    let r = l.apply(&plan, false);
+    assert_eq!(r.moved, 5, "{:?}", r.skipped);
+    for gone in ["Imágenes/2026", "Viejo/dentro/mas", "Viejo/dentro"] {
+        assert!(!l.root.join(gone).exists(), "{gone}");
+    }
+    // Ni las que tienen algo, aunque esté oculto, ni las que ya estaban vacías, ni la que se ordena.
+    for stays in ["Imágenes/a.png", "Viejo/otra vacía", "Mezcla/se queda.qqq", "Oculta/desktop.ini", "Vacía de antes"] {
+        assert!(l.root.join(stays).exists(), "{stays}");
+    }
+    assert_eq!(r.emptied.len(), 3, "{:?}", r.emptied);
+    let back = l.store.restore(&r.id, &l.job()).unwrap();
+    assert!(back.failed.is_empty() && back.renamed.is_empty());
+    assert_eq!(l.photo(), before, "todo igual, también las carpetas");
+}
+
+/// La carpeta que se ordena no se quita aunque se quede sin nada, ni se toca lo de fuera.
+#[test]
+fn nunca_se_quita_la_carpeta_que_se_ordena() {
+    let l = lab(&[("solo.png", "s")]);
+    let mut rules = defaults();
+    for r in rules.iter_mut() {
+        r.action = refile_core::rules::Action::Quarantine;
+    }
+    let plan = build(&l.root, &rules, &Options { recursive: true, duplicates: true }, &l.job()).unwrap();
+    let r = l.apply(&plan, false);
+    assert!(r.moved == 1 && l.root.is_dir() && r.emptied.is_empty(), "{:?}", r.emptied);
+}

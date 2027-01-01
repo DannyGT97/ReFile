@@ -1587,7 +1587,7 @@ function proposal(tab, p) {
     else if (!wants.checked) note.textContent = tr("Sin copia podrás volver atrás, salvo que se estropee el disco o borres después un archivo.");
     else if (b.free < total + 512 * 1024 ** 2) { full = true; note.textContent = tr("La copia no cabe en ese disco. Elige otro o quita archivos."); }
     else note.textContent = tr`Se copian y comprueban ${size(total)} antes de mover nada.${b.same_disk ? tr(" Ojo: es el mismo disco físico, no protege si se avería.") : ""}`;
-    go_.textContent = sel.length ? tr`Mover ${files(sel.length)}` : tr("Nada seleccionado");
+    go_.textContent = sel.length ? tr`Mover ${files(sel.length)}` : p.ops.length ? tr("Nada seleccionado") : tr("Nada que mover");
     go_.disabled = !sel.length || full;
   }
 
@@ -1607,6 +1607,8 @@ function proposal(tab, p) {
     ? [moving && tr`${files(moving)} ${moving === 1 ? tr("irá") : tr("irán")} a ${plural(folders, tr("carpeta"), tr("carpetas"))}`,
        quarantined && tr`${files(quarantined)} a la cuarentena`].filter(Boolean).join(tr(" y ")) + `. ${p.kept.length ? tr`${plural(p.kept.length, tr("elemento se queda"), tr("elementos se quedan"))} como está${p.kept.length === 1 ? "" : "n"}.` : ""}`
     : tr("No hay nada que mover: todo está en su sitio o ninguna regla lo reconoce.");
+  // Cambiar una regla no recoloca lo que ya está en subcarpetas si no se mira dentro.
+  const deeper = !p.ops.length && !options.recursive && h("div", { className: "aviso fila" }, h("span", {}, tr("¿Has cambiado alguna regla? Para recolocar lo que ya está ordenado hay que mirar dentro de las subcarpetas.")), h("button", { className: "boton", onclick: () => { options.recursive = true; analyze(tab, p.root); } }, tr("Mirar dentro")));
 
   show(tab, tr`Ordenar ${label(p.root)}`, "ordenar",
     h("div", { className: "herramientas" }, tool("atras", tr("Volver sin mover nada"), () => go(tab, dir(p.root), "stay")), h("i"),
@@ -1615,7 +1617,7 @@ function proposal(tab, p) {
     h("div", { className: "cabeza" }, h("h1", {}, tr`Ordenar ${label(p.root)}`), h("p", {}, text, tr(" Todavía no se ha tocado nada.")),
       h("div", { className: p.rules_on ? "fila" : "aviso fila" },
         h("span", { className: p.rules_on ? "tenue" : "" }, p.rules_on ? (p.own_rules ? tr`Con las reglas de ${label(p.root)}.` : tr`Con las reglas de «${OTHERS}»: ${label(p.root)} no tiene propias.`) : tr`${p.own_rules ? tr`Las reglas de ${label(p.root)}` : tr`Las reglas de «${OTHERS}»`} están apagadas, así que no se clasifica ningún archivo.`),
-        h("button", { className: "boton", onclick: () => go(tab, rulesOf(p.root)) }, tr("Ver sus reglas")))),
+        h("button", { className: "boton", onclick: () => go(tab, rulesOf(p.root)) }, tr("Ver sus reglas"))), deeper),
     h("div", { className: "cuerpo" }, drawer, p.kept.length ? stay(p.root, p.kept) : null),
     h("div", { className: "mando" },
       h("div", {}, h("div", { className: "fila" }, h("label", { className: "marca" }, wants, tr("Hacer antes una copia en")), target), note), go_));
@@ -1676,6 +1678,7 @@ function result(tab, p, r) {
       r.missing.length
         ? h("p", { className: "aviso mal" }, tr`No se localizan ${files(r.missing.length)}: ${r.missing.join(", ")}. Otro programa los ha movido durante la limpieza.`)
         : h("p", {}, r.moved ? tr("Comprobado uno a uno: no falta ninguno. Puedes deshacerlo ahora o más tarde desde sus Reglas.") : tr("No se ha movido nada.")),
+      r.emptied.length > 0 && h("p", { className: "tenue" }, tr`${plural(r.emptied.length, tr("carpeta vacía quitada"), tr("carpetas vacías quitadas"))}: ${r.emptied.slice(0, 5).join(", ")}${r.emptied.length > 5 ? "…" : ""}. Si deshaces la limpieza, vuelven.`),
       h("div", { className: "fila" }, h("button", { className: "boton principal", onclick: () => go(tab, dir(p.root), "stay") }, tr`Ver ${label(p.root)}`), r.moved > 0 && undo)),
     h("div", { className: "cuerpo" }, problems(tr`${files(r.skipped.length)} sin mover`, r.skipped)));
 }

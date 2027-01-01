@@ -134,6 +134,8 @@ pub struct ApplyReport {
     pub skipped: Vec<Problem>,
     /// Debe estar siempre vacío: archivos que no aparecen ni en origen ni en destino.
     pub missing: Vec<PathBuf>,
+    /// Carpetas que se han quitado porque esta limpieza las ha dejado vacías. Al volver atrás se crean de nuevo.
+    pub emptied: Vec<PathBuf>,
     pub cancelled: bool,
 }
 
@@ -345,6 +347,7 @@ impl Store {
 
         log.put_durable(&Event::Moving).map_err(io_err("No se puede escribir el registro"))?;
         let mut made: HashSet<PathBuf> = HashSet::new();
+        let mut left: HashSet<PathBuf> = HashSet::new();
         for (n, op) in cp.ops.iter().enumerate() {
             if job.cancelled() {
                 report.cancelled = true;
@@ -365,7 +368,9 @@ impl Store {
                 if made.insert(parent.to_path_buf()) {
                     make_dirs(parent, &mut log).map_err(|e| explain(&e))?;
                 }
-                move_no_replace(&from, &to).map_err(|e| explain(&e))
+                move_no_replace(&from, &to).map_err(|e| explain(&e))?;
+                left.extend(from.parent().map(Path::to_path_buf));
+                Ok(())
             })();
             // Si el registro falla (disco lleno) se para: lo ya movido se encuentra por el plan.
             let noted = match step {
@@ -385,6 +390,8 @@ impl Store {
             && let Some(top) = cp.quarantine.parent().filter(|p| p.is_dir()) {
                 winfs::hide(top);
             }
+
+        report.emptied = drop_empty(&cp.root, left);
 
         // Recuento final: cada archivo tiene que estar en uno de los dos sitios.
         report.missing = cp.ops.iter()
@@ -694,6 +701,26 @@ pub fn write_durable(path: &Path, data: &[u8]) -> io::Result<()> {
     f.sync_all()?;
     drop(f);
     fs::rename(&tmp, path)
+}
+
+/// Quita las carpetas de las que se acaba de sacar algo si han quedado vacías, y las de encima si solo las tenían a
+/// ellas. Nunca `root` ni nada de fuera, ni un enlace, ni una con algo dentro aunque esté oculto: además de mirarlo
+/// antes, Windows se niega a quitar una carpeta que no esté vacía.
+fn drop_empty(root: &Path, left: HashSet<PathBuf>) -> Vec<PathBuf> {
+    let mut gone = vec![];
+    for start in left {
+        for dir in start.ancestors() {
+            let inside = dir != root && dir.starts_with(root);
+            let plain = || identity(dir).is_ok_and(|i| i.is_dir() && i.attributes & 0x400 == 0);
+            let empty = || fs::read_dir(dir).is_ok_and(|mut d| d.next().is_none());
+            if !inside || !plain() || !empty() || fs::remove_dir(dir).is_err() {
+                break;
+            }
+            gone.push(dir.strip_prefix(root).unwrap_or(dir).to_path_buf());
+        }
+    }
+    gone.sort();
+    gone
 }
 
 /// Crea lo que falte anotándolo antes, para poder quitarlo al restaurar.

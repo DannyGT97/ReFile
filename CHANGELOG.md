@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- Folders left empty by a clean-up are removed. Undoing the clean-up brings them back.
+- When there is nothing to move, ReFile says so and offers to look inside subfolders, which is what you need after changing a rule.
+
 ## 0.3.0
 
 - Format a drive, internal or external, as NTFS, exFAT or FAT32. ReFile asks you to type the name of the drive, never offers the Windows drive, and checks again that it is the same one right before starting. It also warns you if something is using the drive.
