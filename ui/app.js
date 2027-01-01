@@ -2062,6 +2062,11 @@ function updateSettings(tab, now, reload) {
     idle: tr("Aún no se ha buscado desde que se abrió."), checking: tr("Tardará unos segundos."), latest: tr`ReFile ${now.version}`, unpublished: tr("Todavía no hay ninguna versión publicada en GitHub."), downloading: percent == null ? tr("Empezando la descarga.") : `${percent} %`,
     ready: tr`Tienes la ${now.version}. Al actualizar, ReFile se cierra y se vuelve a abrir solo.`, failed: error,
   }[phase];
+  const pick = async (e) => {
+    try { await invoke("set_channel", { channel: e.target.value }); invoke("update_check").catch(toast); } catch (x) { toast(x); }
+    reload();
+  };
+  const risky = now.channel === "experimental", ahead = !risky && now.version.includes("-");
   const restart = async (e) => { e.target.disabled = true; try { await invoke("update_install"); } catch (x) { toast(x); reload(); } };
   return [
     card(null,
@@ -2071,6 +2076,8 @@ function updateSettings(tab, now, reload) {
       phase === "ready" && notes && h("div", { className: "novedades" }, h("b", {}, tr("Novedades")), h("p", { className: "tenue" }, notes))),
     card(tr("Actualización automática"),
       toggle("updates", tr("Actualizar ReFile solo"), tr("Busca una vez al día y descarga la versión nueva. Se instala con la ventana cerrada y sin nada en marcha."), now.updates && able, saver(reload)("set_updates", tr("ReFile buscará versiones nuevas cada día"), tr("ReFile solo buscará versiones nuevas cuando se lo pidas")), !able),
+      line(tr("Canal"), ahead ? tr`Tienes la ${now.version}, de prueba. Se cambiará por la próxima estable.` : risky ? tr("Recibes lo último antes que nadie, aún a medias: puede fallar.") : tr("Recibes solo versiones probadas del todo."),
+        h("select", { "aria-label": tr("Canal"), "data-key": "canal", disabled: !able, onchange: pick }, [["stable", tr("Estable")], ["experimental", tr("Experimental")]].map(([id, name]) => h("option", { value: id, selected: now.channel === id }, name)))),
       line(tr("Todas las versiones"), tr("Qué ha cambiado en cada una."), h("button", { className: "boton", onclick: openPage("versiones") }, tr("Ver en GitHub")))),
     h("p", { className: "tenue" }, tr("Buscar versiones es lo único para lo que ReFile usa Internet. Solo acepta descargas con la firma de su autor.")),
   ];

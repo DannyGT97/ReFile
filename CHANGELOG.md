@@ -5,6 +5,7 @@
 - Format a drive, internal or external, as NTFS, exFAT or FAT32. ReFile asks you to type the name of the drive, never offers the Windows drive, and checks again that it is the same one right before starting. It also warns you if something is using the drive.
 - Before formatting, ReFile can back up the whole drive to another one and check it file by file. If a single file fails, nothing is formatted. Bring it back from Restore points, where only these backups are kept now.
 - Undoing what was tidied in a folder is now in its Rules: one button puts the whole folder back as it was, or only the last time.
+- Two update channels in Settings, Updates: Stable, and Experimental for those who want the latest before it is finished.
 - The window lets you see what is behind it. Choose how much, or none, in Settings, Appearance.
 - A closer look at the details: glass-like tabs and selection, sort and view lists in the toolbar, and pages that use the full width of the window.
 

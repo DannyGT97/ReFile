@@ -280,6 +280,8 @@ pub struct Settings {
     pub remember: bool,
     /// Buscar versiones nuevas en GitHub una vez al día.
     pub updates: bool,
+    /// Por dónde llegan. Sin elegir, por donde llegó la que se usa.
+    pub channel: Option<crate::updates::Channel>,
     /// Avisar con una notificación de Windows de lo que se ordena solo.
     pub notify: bool,
     /// Carpetas ancladas por el usuario en el lateral.
@@ -290,7 +292,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Look::System, glass: 50, language: Tongue::System, stay: true, remember: true, updates: true, notify: true, pins: vec![], session: serde_json::Value::Null }
+        Settings { theme: Look::System, glass: 50, language: Tongue::System, stay: true, remember: true, updates: true, channel: None, notify: true, pins: vec![], session: serde_json::Value::Null }
     }
 }
 
@@ -301,7 +303,7 @@ impl Settings {
 }
 
 /// Cambia un ajuste: primero en disco y después en memoria.
-fn change(core: &Core, edit: impl FnOnce(&mut Settings)) -> Result<(), String> {
+pub fn change(core: &Core, edit: impl FnOnce(&mut Settings)) -> Result<(), String> {
     let mut now = core.settings.lock();
     let mut new = now.clone();
     edit(&mut new);
@@ -312,13 +314,13 @@ fn change(core: &Core, edit: impl FnOnce(&mut Settings)) -> Result<(), String> {
 }
 
 #[derive(Serialize)]
-pub struct Status { theme: Look, glass: u8, see_through: bool, language: Tongue, stay: bool, remember: bool, updates: bool, notify: bool, session: serde_json::Value, autostart: bool, blocked: bool, version: String }
+pub struct Status { theme: Look, glass: u8, see_through: bool, language: Tongue, stay: bool, remember: bool, updates: bool, channel: crate::updates::Channel, notify: bool, session: serde_json::Value, autostart: bool, blocked: bool, version: String }
 
 #[tauri::command]
 pub async fn get_settings(app: AppHandle, core: tauri::State<'_, Arc<Core>>) -> Result<Status, String> {
     let s = core.settings.lock().clone();
     let session = if s.remember { s.session } else { serde_json::Value::Null };
-    Ok(Status { theme: s.theme, glass: s.glass.min(100), see_through: crate::glass::works(), language: s.language, stay: s.stay, remember: s.remember, updates: s.updates, notify: s.notify, session, autostart: shell::autostart(), blocked: shell::autostart_blocked(), version: app.package_info().version.to_string() })
+    Ok(Status { theme: s.theme, glass: s.glass.min(100), see_through: crate::glass::works(), language: s.language, stay: s.stay, remember: s.remember, updates: s.updates, channel: crate::updates::Channel::of(s.channel, &app.package_info().version), notify: s.notify, session, autostart: shell::autostart(), blocked: shell::autostart_blocked(), version: app.package_info().version.to_string() })
 }
 
 #[tauri::command]

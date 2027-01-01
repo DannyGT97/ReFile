@@ -5,7 +5,7 @@
 
 use crate::{Core, background, shell};
 use refile_core::winfs;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use parking_lot::Mutex;
@@ -16,6 +16,65 @@ use tauri_plugin_updater::{Error, UpdaterBuilder, UpdaterExt};
 
 const DAY: Duration = Duration::from_secs(24 * 3600);
 const RETRY: Duration = Duration::from_secs(3600);
+
+/// Por dónde llegan las versiones nuevas.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Channel {
+    /// Lo que sale de `main`: probado del todo.
+    Stable,
+    /// Lo que sale de `experimental`, además de lo estable: gana lo más nuevo.
+    Experimental,
+}
+
+impl Channel {
+    /// El elegido. Si no se ha elegido, el de la versión que se usa: las de prueba llevan «-beta.N».
+    pub fn of(chosen: Option<Channel>, version: &semver::Version) -> Channel {
+        chosen.unwrap_or(if version.pre.is_empty() { Channel::Stable } else { Channel::Experimental })
+    }
+
+    /// Las fichas que mirar. La de `latest` no incluye nunca las preliminares de GitHub; la experimental está
+    /// siempre en el mismo sitio y la cambia `publicar.ps1`.
+    fn sheets(self) -> &'static [&'static str] {
+        match self {
+            Channel::Stable => &["latest/download"],
+            Channel::Experimental => &["latest/download", "download/experimental"],
+        }
+    }
+}
+
+fn channel(app: &AppHandle) -> Channel {
+    Channel::of(app.state::<Arc<Core>>().settings.lock().channel, &app.package_info().version)
+}
+
+/// Dónde están las versiones. En las pruebas se puede dar otro sitio.
+fn releases() -> String {
+    let here = crate::demo().and_then(|_| std::env::var("REFILE_VERSIONES").ok());
+    here.unwrap_or_else(|| "https://github.com/DannyGT97/ReFile/releases".into())
+}
+
+/// La más nueva de las que han contestado. Que un canal no tenga nada publicado no es un fallo si lo tiene otro.
+fn newest<T>(found: Vec<Result<Option<T>, Error>>, version: impl Fn(&T) -> Option<semver::Version>) -> Result<Option<T>, Error> {
+    let (mut best, mut wrong, mut answered) = (None, None, false);
+    for f in found {
+        match f {
+            Ok(Some(u)) => {
+                answered = true;
+                if best.as_ref().is_none_or(|b| version(&u) > version(b)) {
+                    best = Some(u);
+                }
+            }
+            Ok(None) => answered = true,
+            // Un fallo de verdad se dice antes que «no hay nada publicado».
+            Err(Error::ReleaseNotFound) if wrong.is_some() => {}
+            Err(e) => wrong = Some(e),
+        }
+    }
+    match wrong {
+        Some(e) if best.is_none() && !(answered && matches!(e, Error::ReleaseNotFound)) => Err(e),
+        _ => Ok(best),
+    }
+}
 
 #[derive(Clone, Copy, Default, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -104,8 +163,14 @@ async fn look(app: &AppHandle) -> Report {
     if !able(app) || core.updates.package.lock().is_some() || core.updates.working.swap(true, Ordering::Relaxed) {
         return change(app, |_| {});
     }
+    let from = channel(app);
     change(app, |r| *r = Report { phase: Phase::Checking, ..Default::default() });
-    let result = fetch(app).await;
+    let result = fetch(app, from).await;
+    // Han cambiado de canal mientras tanto: lo que haya llegado es del otro.
+    if channel(app) != from {
+        core.updates.working.store(false, Ordering::Relaxed);
+        return Box::pin(look(app)).await;
+    }
     let wait = if result.is_ok() { DAY } else { RETRY };
     *core.updates.next.lock() = Some(Instant::now() + wait);
     let report = change(app, |r| {
@@ -121,8 +186,13 @@ async fn look(app: &AppHandle) -> Report {
     report
 }
 
-async fn fetch(app: &AppHandle) -> Result<Option<Package>, Error> {
-    let Some(update) = builder(app).build()?.check().await? else { return Ok(None) };
+async fn fetch(app: &AppHandle, from: Channel) -> Result<Option<Package>, Error> {
+    let mut found = vec![];
+    for at in from.sheets() {
+        let sheet = format!("{}/{at}/latest.json", releases()).parse().expect("es una dirección");
+        found.push(async { builder(app).endpoints(vec![sheet])?.build()?.check().await }.await);
+    }
+    let Some(update) = newest(found, |u| u.version.parse().ok())? else { return Ok(None) };
     change(app, |r| {
         r.phase = Phase::Downloading;
         r.version = Some(update.version.clone());
@@ -245,6 +315,20 @@ pub async fn update_check(app: AppHandle) -> Result<Report, String> {
     Ok(look(&app).await)
 }
 
+/// Cambia de canal. Lo descargado del otro ya no vale; y de una de prueba no se baja a una estable anterior:
+/// se espera a la siguiente.
+#[tauri::command]
+pub async fn set_channel(app: AppHandle, channel: Channel) -> Result<(), String> {
+    let core = app.state::<Arc<Core>>().inner().clone();
+    background::change(&core, |s| s.channel = Some(channel))?;
+    *core.updates.package.lock() = None;
+    *core.updates.next.lock() = Some(Instant::now());
+    if !core.updates.working.load(Ordering::Relaxed) {
+        change(&app, |r| *r = Report::default());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn update_install(app: AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || install(&app)).await.map_err(|e| e.to_string())?
@@ -260,6 +344,30 @@ pub fn adopt_old_name() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cada_canal_recibe_lo_suyo() {
+        let v = |t: &str| t.parse::<semver::Version>().unwrap();
+        // Sin elegir nada, cada versión sigue en su canal.
+        assert_eq!(Channel::of(None, &v("0.2.1")), Channel::Stable);
+        assert_eq!(Channel::of(None, &v("0.3.0-beta.3")), Channel::Experimental);
+        assert_eq!(Channel::of(Some(Channel::Stable), &v("0.3.0-beta.3")), Channel::Stable);
+        // La estable no mira nunca la ficha experimental.
+        assert!(Channel::Stable.sheets().iter().all(|s| !s.contains("experimental")));
+        assert!(Channel::Experimental.sheets().len() == 2);
+        // Gana la más nueva, venga de donde venga: la oficial es posterior a sus «-beta».
+        let best = |a: &str, b: &str| newest(vec![Ok(Some(v(a))), Ok(Some(v(b)))], |x| Some(x.clone())).unwrap().unwrap();
+        assert_eq!(best("0.2.1", "0.3.0-beta.3"), v("0.3.0-beta.3"));
+        assert_eq!(best("0.3.0", "0.3.0-beta.10"), v("0.3.0"));
+        assert_eq!(best("0.2.1", "0.3.0-beta.10"), v("0.3.0-beta.10"));
+        assert!(v("0.3.0-beta.10") > v("0.3.0-beta.9"));
+        let none = || Err::<Option<semver::Version>, _>(Error::ReleaseNotFound);
+        let of = |x: &semver::Version| Some(x.clone());
+        assert!(newest(vec![Ok(None), none()], of).unwrap().is_none(), "sin experimentales publicadas no es un fallo");
+        assert!(matches!(newest(vec![none(), none()], of), Err(Error::ReleaseNotFound)));
+        assert_eq!(newest(vec![Err(Error::EmptyEndpoints), Ok(Some(v("1.0.0")))], of).unwrap(), Some(v("1.0.0")));
+        assert!(matches!(newest(vec![Err(Error::EmptyEndpoints), none()], of), Err(Error::EmptyEndpoints)));
+    }
 
     #[test]
     fn cambiar_el_portable_en_marcha() {
