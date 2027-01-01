@@ -123,7 +123,12 @@ pub struct Updates {
 
 /// El instalador deja al lado su desinstalador. Sin él, es el portable.
 pub fn portable() -> bool {
-    std::env::current_exe().is_ok_and(|e| !e.with_file_name("uninstall.exe").exists())
+    std::env::current_exe().is_ok_and(|e| !installed(&e))
+}
+
+/// ¿Es ese programa uno instalado?
+pub fn installed(exe: &Path) -> bool {
+    exe.is_absolute() && exe.is_file() && exe.with_file_name("uninstall.exe").is_file()
 }
 
 fn able(app: &AppHandle) -> bool {

@@ -3,6 +3,7 @@
 ## 0.3.1
 
 - Folders left empty by a clean-up are removed. Undoing the clean-up brings them back.
+- Opening the installed ReFile while the portable one is running now switches to the installed one. Settings also says where the portable one was opened from.
 - When there is nothing to move, ReFile says so and offers to look inside subfolders, which is what you need after changing a rule.
 
 ## 0.3.0

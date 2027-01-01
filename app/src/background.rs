@@ -22,13 +22,20 @@ use tauri::{AppHandle, Emitter, Manager};
 /// Con este argumento arranca sin abrir la ventana.
 pub const HIDDEN: &str = "--segundo-plano";
 
-/// Han vuelto a abrir el programa. Si en el disco hay ya una versión más nueva que la que está en
-/// marcha, le deja el sitio; si no, enseña la ventana, en la carpeta que se haya pedido.
+/// Quién sigue cuando vuelven a abrir el programa: otro, si en el disco hay ya una versión más nueva que la que está
+/// en marcha, o si esta es el portable y han abierto el instalado. Si no, nadie: sigue este.
+fn heir(me: &Path, newer: bool, portable: bool, asked: Option<&String>) -> Option<PathBuf> {
+    let other = asked.map(PathBuf::from).filter(|o| portable && crate::updates::installed(o));
+    other.or_else(|| newer.then(|| me.to_path_buf()))
+}
+
+/// Han vuelto a abrir el programa. Si toca, le deja el sitio; si no, enseña la ventana, en la carpeta que se haya
+/// pedido.
 pub fn called_again(app: &AppHandle, args: Vec<String>, cwd: &str) {
     let core = app.state::<Arc<Core>>();
     let exe = std::env::current_exe().ok();
     let newer = exe.as_ref().and_then(|e| e.metadata().ok()?.modified().ok()).is_some_and(|m| m > core.since);
-    let Some(exe) = exe.filter(|_| newer) else {
+    let Some(exe) = exe.and_then(|e| heir(&e, newer, crate::updates::portable(), args.first())) else {
         return match folders::asked(&args, Path::new(cwd)) {
             Some(Asked::Place(p)) => {
                 folders::listen(app, &p);

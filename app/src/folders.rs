@@ -102,6 +102,8 @@ pub struct State {
     menu: bool,
     able: bool,
     other: Option<String>,
+    /// Desde dónde está abierto, si es el portable.
+    portable: Option<PathBuf>,
 }
 
 fn able() -> bool {
@@ -110,7 +112,7 @@ fn able() -> bool {
 
 pub fn state() -> State {
     let r = root();
-    State { open: command(r, r"Folder\shell\open").is_some_and(|c| ours(&c)), menu: command(r, MENU[0]).is_some_and(|c| ours(&c)), able: able(), other: other(r) }
+    State { open: command(r, r"Folder\shell\open").is_some_and(|c| ours(&c)), menu: command(r, MENU[0]).is_some_and(|c| ours(&c)), able: able(), other: other(r), portable: std::env::current_exe().ok().filter(|_| !able()) }
 }
 
 fn put(root: &str, exe: &Path) -> Result<(), String> {
