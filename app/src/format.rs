@@ -317,7 +317,12 @@ pub fn launch(exe: &std::path::Path, order: &Order, progress: impl Fn(u32)) -> R
         let mut code = BROKEN;
         let _ = GetExitCodeProcess(info.hProcess, &mut code);
         let _ = CloseHandle(info.hProcess);
-        if code == 0 { Ok(()) } else { Err(explain(code)) }
+        match code {
+            0 => Ok(()),
+            // Pasa en discos virtuales y otros que crecen según se usan.
+            1 if order.full => Err("Windows no admite el formateo completo en este disco: prueba con el rápido".into()),
+            _ => Err(explain(code)),
+        }
     }
 }
 

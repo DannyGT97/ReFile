@@ -4,8 +4,9 @@ GitHub. En cualquier otro sitio se niega.
 #>
 $ErrorActionPreference = "Stop"
 if ($env:GITHUB_ACTIONS -ne "true") { throw "Esto formatea discos: solo se ejecuta en GitHub" }
-$vhd = "$env:TEMP\refile-virtual.vhdx"
-"create vdisk file=`"$vhd`" maximum=1500 type=expandable", "select vdisk file=`"$vhd`"", "attach vdisk" | Set-Content "$env:TEMP\crear.txt" -Encoding ascii
+# De tamaño fijo: en los que crecen según se usan, Windows no admite el NTFS completo.
+$vhd = "$env:TEMP\refile-virtual.vhd"
+"create vdisk file=`"$vhd`" maximum=1200 type=fixed", "select vdisk file=`"$vhd`"", "attach vdisk" | Set-Content "$env:TEMP\crear.txt" -Encoding ascii
 diskpart /s "$env:TEMP\crear.txt" | Out-Host
 Start-Sleep 3
 $disco = Get-Disk | Where-Object { $_.Location -eq $vhd -or $_.FriendlyName -like "*Virtual Disk*" -and $_.Size -lt 2GB } | Select-Object -First 1
@@ -29,8 +30,6 @@ Test-Formato "NTFS rápido, pidiendo permiso a Windows" @{ FS = "NTFS"; NOMBRE =
 Test-Formato "FAT32 rápido" @{ FS = "FAT32"; NOMBRE = "" }
 Test-Formato "exFAT completo" @{ FS = "exFAT"; NOMBRE = "ENTERO"; COMPLETO = "1" }
 Test-Formato "NTFS completo" @{ FS = "NTFS"; NOMBRE = "ENTERO"; COMPLETO = "1" }
-Write-Host "── el de Windows, NTFS completo"
-foreach ($caso in @{}, @{ Force = $true }) { try { Get-Volume -DriveLetter V | Format-Volume -FileSystem NTFS -NewFileSystemLabel PS -Full @caso | Out-Null; Write-Host "      Windows: bien $($caso.Keys)" } catch { Write-Host "      Windows: $($caso.Keys) $($_.Exception.Message) $($_.FullyQualifiedErrorId)" } }
 Test-Formato "NTFS completo, pidiendo permiso a Windows" @{ FS = "NTFS"; NOMBRE = "ENTERO"; COMPLETO = "1"; REFILE_EXE = $exe }
 Set-Content V:\abierto.txt "x"
 $abierto = [IO.File]::Open("V:\abierto.txt", "Open", "ReadWrite", "None")
