@@ -45,3 +45,4 @@ $abierto.Close()
 diskpart /s "$env:TEMP\quitar.txt" | Out-Null
 Start-Sleep 2; Remove-Item $vhd -Force -ErrorAction SilentlyContinue # el equipo entero se tira al acabar
 if ($mal) { throw "$mal formateos mal" }
+exit 0 # si no, contaría como fallo lo último que dijera diskpart
