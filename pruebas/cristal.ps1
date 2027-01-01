@@ -47,8 +47,9 @@ foreach ($tema in "dark", "light") {
         # Otro programa activo, sin tapar ReFile: la barra de tareas.
         [void][Prueba.Cristal]::SetForegroundWindow([Prueba.Cristal]::FindWindowW("Shell_TrayWnd", [NullString]::Value)); Start-Sleep 1
         $q = Get-Diferencia "$tema-$cuanto-sin-foco"; Write-Host "      $tema, $cuanto %, otro delante: diferencia $q ($colores), delante: $([Prueba.Cristal]::GetForegroundWindow() -eq $w)"
-        # Sin gráfica, como en GitHub, Windows pinta liso aunque tenga los efectos encendidos: ahí solo vale el 0 %.
-        if ($cuanto -and -not $d -and -not $q) { Write-Host "      este Windows no difumina: sin comprobar al $cuanto %"; continue }
+        if (-not $cuanto) { $tapado = $colores }
+        # Sin gráfica, como en GitHub, Windows no difumina: entonces ReFile tiene que tapar del todo.
+        if ($cuanto -and -not $d -and -not $q) { Write-Host "$(if ($colores -eq $tapado) { 'ok   ' } else { 'MAL  ' }) este Windows no difumina y ReFile tapa al $cuanto % en $tema (el difuminado, SIN COMPROBAR)"; continue }
         $ok = if ($cuanto) { $d -gt $antes -and [Math]::Abs($d - $q) -le 6 } else { $d -le 3 -and $q -le 3 }
         # Lo negro de detrás tiene que seguir siendo negro: el acrílico de Windows lo subía a gris.
         if ($tema -eq 'dark' -and [int]($colores -split ',')[0] -gt 20) { Write-Host '      el negro sube a gris'; $ok = $false }

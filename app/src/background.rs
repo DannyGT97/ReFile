@@ -318,7 +318,7 @@ pub struct Status { theme: Look, glass: u8, see_through: bool, language: Tongue,
 pub async fn get_settings(app: AppHandle, core: tauri::State<'_, Arc<Core>>) -> Result<Status, String> {
     let s = core.settings.lock().clone();
     let session = if s.remember { s.session } else { serde_json::Value::Null };
-    Ok(Status { theme: s.theme, glass: s.glass.min(100), see_through: shell::see_through(), language: s.language, stay: s.stay, remember: s.remember, updates: s.updates, notify: s.notify, session, autostart: shell::autostart(), blocked: shell::autostart_blocked(), version: app.package_info().version.to_string() })
+    Ok(Status { theme: s.theme, glass: s.glass.min(100), see_through: crate::glass::works(), language: s.language, stay: s.stay, remember: s.remember, updates: s.updates, notify: s.notify, session, autostart: shell::autostart(), blocked: shell::autostart_blocked(), version: app.package_info().version.to_string() })
 }
 
 #[tauri::command]

@@ -2,9 +2,11 @@
 //! hechos le suman un gris que no se puede quitar, y el negro deja de serlo. El color lo pone la interfaz encima.
 
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, Ordering};
 use windows::System::{DispatcherQueue, DispatcherQueueController};
-use windows::UI::Composition::Compositor;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
+use windows::UI::Composition::{CompositionCapabilities, Compositor};
+use windows::UI::ViewManagement::UISettings;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::{DWMWA_USE_HOSTBACKDROPBRUSH, DwmSetWindowAttribute};
 use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
@@ -21,6 +23,34 @@ struct Pane {
 thread_local! {
     static PANE: RefCell<Option<Pane>> = const { RefCell::new(None) };
     static QUEUE: RefCell<Option<DispatcherQueueController>> = const { RefCell::new(None) };
+}
+
+/// ¿Puede difuminar este equipo? Sin gráfica, Windows pinta negro en su lugar.
+static ABLE: AtomicBool = AtomicBool::new(true);
+
+/// Se lo pregunta a Windows, que solo contesta en el hilo de la ventana.
+pub fn probe() {
+    let able = queue().and_then(|()| CompositionCapabilities::GetForCurrentView()?.AreEffectsSupported());
+    ABLE.store(able.unwrap_or(true), Ordering::Relaxed);
+}
+
+/// ¿Se verá algo detrás? No, si el equipo no puede, si los efectos están apagados o si Windows ahorra batería.
+pub fn works() -> bool {
+    if crate::demo().is_some() {
+        return std::env::var_os("REFILE_LISO").is_none(); // que las pruebas no dependan de cada equipo
+    }
+    ABLE.load(Ordering::Relaxed) && UISettings::new().and_then(|s| s.AdvancedEffectsEnabled()).unwrap_or(true)
+}
+
+/// Lo que necesita este hilo para que Windows componga.
+fn queue() -> Result<()> {
+    if DispatcherQueue::GetForCurrentThread().is_err() {
+        let how = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_NONE };
+        // SAFETY: las opciones declaran su tamaño. Vive lo que el hilo de la ventana, que es lo que dura el programa.
+        let queue = unsafe { CreateDispatcherQueueController(how) }?;
+        QUEUE.set(Some(queue));
+    }
+    Ok(())
 }
 
 /// Pone o quita el difuminado. Solo desde el hilo de la ventana.
@@ -43,12 +73,7 @@ pub fn put(window: isize, on: bool) {
 
 fn make(window: isize) -> Result<Pane> {
     let h = HWND(window as _);
-    if DispatcherQueue::GetForCurrentThread().is_err() {
-        let how = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_NONE };
-        // SAFETY: las opciones declaran su tamaño. Vive lo que el hilo de la ventana, que es lo que dura el programa.
-        let queue = unsafe { CreateDispatcherQueueController(how) }?;
-        QUEUE.set(Some(queue));
-    }
+    queue()?;
     let on = BOOL::from(true);
     // SAFETY: ventana de este proceso; el valor vive durante la llamada y se pasa con su tamaño.
     unsafe { DwmSetWindowAttribute(h, DWMWA_USE_HOSTBACKDROPBRUSH, (&raw const on).cast(), size_of_val(&on) as u32) }?;

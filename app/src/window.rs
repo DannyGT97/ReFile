@@ -108,6 +108,7 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
     let app2 = app.clone();
     app.run_on_main_thread(move || {
         shell::hush_autoplay(h);
+        crate::glass::probe();
         // Abierta pero tapada, y no oculta: una ventana oculta no pinta nada.
         if *state(&app2).window.stage.lock() == Stage::Loading {
             shell::cloak(h, true);

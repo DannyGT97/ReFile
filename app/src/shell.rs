@@ -620,18 +620,6 @@ pub fn autostart_blocked() -> bool {
         .is_ok() && data[0] & 1 == 1
 }
 
-/// ¿Tiene Windows encendidos los efectos de transparencia? Sin ellos pinta un gris liso detrás de la ventana.
-pub fn see_through() -> bool {
-    if crate::demo().is_some() {
-        return std::env::var_os("REFILE_LISO").is_none(); // que las pruebas no dependan de cada equipo
-    }
-    let key = windows::core::w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-    let (mut on, mut size) = (1u32, 4u32);
-    // SAFETY: el número mide lo que se declara. Si no está, Windows los tiene encendidos.
-    let _ = unsafe { RegGetValueW(HKEY_CURRENT_USER, key, windows::core::w!("EnableTransparency"), RRF_RT_REG_DWORD, None, Some((&raw mut on).cast()), Some(&mut size)) };
-    on != 0
-}
-
 /// Quita el arranque que se apuntó cuando el programa se llamaba Ordena. Dice si lo había.
 pub fn forget_old_autostart() -> bool {
     // SAFETY: borra únicamente un valor nuestro.

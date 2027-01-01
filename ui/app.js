@@ -2018,7 +2018,7 @@ function lookSettings(_tab, now, reload) {
       h("label", { className: "tema" }, h("span", { className: `mini-tema de-${id}`, "aria-hidden": "true" }, h("i"), h("i"), h("i")),
         h("span", { className: "que" }, h("input", { type: "radio", name: "tema", value: id, checked: now.theme === id, "data-key": `t-${id}`, onchange: pick(id) }), h("b", {}, name)), h("small", { className: "tenue" }, text))))),
     card(tr("Ventana"), line(tr("Transparencia"), tr("Cuánto se ve lo que hay detrás de la ventana."), glass, said_),
-      !now.see_through && h("div", { className: "aviso fila" }, h("span", {}, tr("Windows tiene apagados los efectos de transparencia.")), h("button", { className: "boton", onclick: openPage("colores") }, tr("Encenderlos en Windows")))),
+      !now.see_through && h("div", { className: "aviso fila" }, h("span", {}, tr("Ahora mismo Windows no muestra transparencias: están apagadas, el equipo ahorra batería o la gráfica no puede.")), h("button", { className: "boton", onclick: openPage("colores") }, tr("Verlo en Windows")))),
     card(tr("Idioma"), line(tr("Idioma de ReFile"), tr("Con el de Windows, castellano si tu Windows está en castellano, e inglés en los demás casos."),
       h("select", { "aria-label": tr("Idioma"), "data-key": "idioma", onchange: async (e) => { try { await invoke("set_language", { language: e.target.value }); location.reload(); } catch (x) { toast(x); } } },
         [["system", tr("El de Windows")], ["es", null], ["en", null]].map(([id, name]) => h("option", { value: id, selected: now.language === id }, name ?? { es: "Castellano", en: "English" }[id])))))];
