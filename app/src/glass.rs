@@ -30,7 +30,11 @@ static ABLE: AtomicBool = AtomicBool::new(true);
 
 /// Se lo pregunta a Windows, que solo contesta en el hilo de la ventana.
 pub fn probe() {
-    let able = queue().and_then(|()| CompositionCapabilities::GetForCurrentView()?.AreEffectsSupported());
+    let able = queue().and_then(|()| {
+        let c = CompositionCapabilities::GetForCurrentView()?;
+        // Sin gráfica dice que los admite, pero no que vayan sueltos.
+        Ok(c.AreEffectsSupported()? && c.AreEffectsFast()?)
+    });
     ABLE.store(able.unwrap_or(true), Ordering::Relaxed);
 }
 
