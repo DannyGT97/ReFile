@@ -21,7 +21,7 @@ function Test-Formato([string]$que, [hashtable]$con) {
     foreach ($k in $con.Keys) { Set-Item "env:$k" $con[$k] }
     $s = cargo test -p refile --bin refile formatear_de_verdad -- --ignored --nocapture 2>&1 | Out-String
     $s -split "`n" | Where-Object { $_ -match "Drive \{|hecho en|en uso|panicked|assert|left|right|test result" } | ForEach-Object { Write-Host "      $($_.Trim())" }
-    if ($LASTEXITCODE -eq 0 -and $s -match "1 passed") { Write-Host "ok    $que" } else { Write-Host "MAL   $que"; $script:mal++ }
+    if ($LASTEXITCODE -eq 0 -and $s -match "1 passed") { Write-Host "ok    $que" } else { Write-Host "MAL   $que"; $script:mal++; $s -split "`n" | Select-Object -Last 25 | ForEach-Object { Write-Host "        $($_.TrimEnd())" } }
 }
 $exe = (Resolve-Path target\debug\refile.exe).Path
 Test-Formato "exFAT rápido" @{ FS = "exFAT"; NOMBRE = "FOTOS" }
@@ -34,5 +34,5 @@ Test-Formato "con un archivo abierto, no" @{ FS = "NTFS"; NOMBRE = "NO"; EN_USO 
 $abierto.Close()
 "select vdisk file=`"$vhd`"", "detach vdisk" | Set-Content "$env:TEMP\quitar.txt" -Encoding ascii
 diskpart /s "$env:TEMP\quitar.txt" | Out-Null
-Remove-Item $vhd -Force
+Start-Sleep 2; Remove-Item $vhd -Force -ErrorAction SilentlyContinue # el equipo entero se tira al acabar
 if ($mal) { throw "$mal formateos mal" }

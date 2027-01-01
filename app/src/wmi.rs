@@ -4,26 +4,32 @@ use windows::Win32::System::Com::*;
 use windows::Win32::System::Rpc::{RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE};
 use windows::Win32::System::Variant::*;
 use windows::Win32::System::Wmi::*;
-use windows::core::{BSTR, HSTRING, Interface, Param, IUnknown, Result};
+use windows::core::{BSTR, HSTRING, Param, IUnknown, Result};
 
 pub struct Wmi(IWbemServices);
 pub struct Object(IWbemClassObject);
 
 /// Ejecuta algo que usa WMI en un hilo suyo: el que llama puede tener COM abierto de otra manera.
 pub fn aside<T: Send + 'static>(work: impl FnOnce(&Wmi) -> Result<T> + Send + 'static) -> std::result::Result<T, String> {
-    let run = move || -> Result<T> {
-        // SAFETY: COM se abre y se cierra en este hilo, después de soltar todo lo suyo.
+    let run = move || {
+        // SAFETY: COM se abre y se cierra en este hilo, después de soltar todo lo suyo. También el error, que puede
+        // llevar dentro un objeto COM: por eso sale de aquí ya convertido en texto.
         unsafe {
-            CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
-            let done = Wmi::storage().and_then(|w| work(&w));
+            CoInitializeEx(None, COINIT_MULTITHREADED).ok().map_err(told)?;
+            let done = Wmi::storage().and_then(|w| work(&w)).map_err(told);
             CoUninitialize();
             done
         }
     };
-    std::thread::spawn(run).join().map_err(|_| "Windows no ha contestado sobre los discos".to_string())?.map_err(|e| e.message())
+    std::thread::spawn(run).join().map_err(|_| "Windows no ha contestado sobre los discos".to_string())?
 }
 
-/// Sin esto, el servicio de discos contesta «acceso denegado» hasta al administrador.
+fn told(e: windows::core::Error) -> String {
+    format!("Windows no ha contestado sobre los discos (código {:#x}). {}", e.code().0, e.message())
+}
+
+/// Sin esto, el servicio de discos contesta «acceso denegado» hasta al administrador. Hay que pasarle el objeto
+/// tal cual: pidiéndole antes `IUnknown` se daría permiso a otro puntero.
 fn trust<'a>(p: impl Param<IUnknown> + 'a) -> Result<()> {
     // SAFETY: un proxy recién creado por este hilo.
     unsafe { CoSetProxyBlanket(p, RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE, None, RPC_C_AUTHN_LEVEL_PKT_PRIVACY, RPC_C_IMP_LEVEL_IMPERSONATE, None, EOAC_NONE) }
@@ -37,7 +43,7 @@ impl Wmi {
             let locator: IWbemLocator = CoCreateInstance(&WbemLocator, None, CLSCTX_INPROC_SERVER)?;
             locator.ConnectServer(&BSTR::from(r"ROOT\Microsoft\Windows\Storage"), &none, &none, &none, 0, &none, None)?
         };
-        trust(&s.cast::<IUnknown>()?)?;
+        trust(&s)?;
         Ok(Wmi(s))
     }
 
@@ -46,7 +52,7 @@ impl Wmi {
         // SAFETY: cada objeto recibido pasa a `Object`, que lo suelta.
         unsafe {
             let list = self.0.ExecQuery(&BSTR::from("WQL"), &BSTR::from(text), WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY, None)?;
-            trust(&list.cast::<IUnknown>()?)?;
+            trust(&list)?;
             loop {
                 let mut one = [None];
                 let mut got = 0;
