@@ -118,8 +118,10 @@ fn attend(names: [&str; 2], order: Order) -> Result<()> {
         };
         let good = done.is_ok();
         let _ = tx.send(done);
-        while good {
-            std::thread::park();
+        if good {
+            loop {
+                std::thread::park();
+            }
         }
     });
     rx.recv().unwrap_or_else(|_| Err(E_FAIL.into()))
