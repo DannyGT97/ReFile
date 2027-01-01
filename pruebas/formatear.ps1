@@ -6,6 +6,8 @@ $ErrorActionPreference = "Stop"
 if ($env:GITHUB_ACTIONS -ne "true") { throw "Esto formatea discos: solo se ejecuta en GitHub" }
 # De tamaño fijo: en los que crecen según se usan, Windows no admite el NTFS completo.
 $vhd = "$env:TEMP\refile-virtual.vhd"
+fsutil behavior set DisableDeleteNotify NTFS 1 | Out-Host
+fsutil behavior set DisableDeleteNotify ReFS 1 | Out-Host
 "create vdisk file=`"$vhd`" maximum=1200 type=fixed", "select vdisk file=`"$vhd`"", "attach vdisk" | Set-Content "$env:TEMP\crear.txt" -Encoding ascii
 diskpart /s "$env:TEMP\crear.txt" | Out-Host
 Start-Sleep 3
@@ -14,6 +16,17 @@ if (-not $disco) { Get-Disk | Out-Host; throw "No aparece el disco virtual" }
 $disco | Initialize-Disk -PartitionStyle GPT
 $disco | New-Partition -UseMaximumSize -DriveLetter V | Format-Volume -FileSystem NTFS -NewFileSystemLabel ANTES | Out-Null
 $env:REFILE_DISCO_VIRTUAL = "V"
+$tipo = (Get-CimInstance -Namespace root/Microsoft/Windows/Storage -ClassName MSFT_Disk | Where-Object Number -eq $disco.Number).ProvisioningType
+Write-Host "      Windows: aprovisionamiento $tipo (1 fino, 2 fijo); de todos: $((Get-CimInstance -Namespace root/Microsoft/Windows/Storage -ClassName MSFT_Disk | ForEach-Object { "$($_.Number)=$($_.FriendlyName)/$($_.ProvisioningType)" }) -join ', ')"
+# PRUEBA
+foreach ($m in "512", "4096") { try { $f = "$env:TEMP\otro$m.vhdx"; New-VHD -Path $f -SizeBytes 700MB -Fixed -LogicalSectorSizeBytes 512 -PhysicalSectorSizeBytes $m -ErrorAction Stop | Out-Null; Write-Host "      Windows: New-VHD sí" } catch { Write-Host "      Windows: New-VHD $($_.Exception.Message)" } }
+try { Get-Volume -DriveLetter V | Format-Volume -FileSystem NTFS -Full | Out-Null; Write-Host "ok    PS completo" } catch { Write-Host "MAL   PS completo: $($_.Exception.Message)" }
+# Un disco virtual dentro de otro con exFAT, que no sabe de espacio fino.
+Get-Volume -DriveLetter V | Format-Volume -FileSystem exFAT | Out-Null
+"create vdisk file=`"V:\dentro.vhd`" maximum=600 type=fixed", "select vdisk file=`"V:\dentro.vhd`"", "attach vdisk" | Set-Content "$env:TEMP\dos.txt" -Encoding ascii; diskpart /s "$env:TEMP\dos.txt" | Select-Object -Last 4 | Out-Host; Start-Sleep 3
+Get-CimInstance -Namespace root/Microsoft/Windows/Storage -ClassName MSFT_Disk | ForEach-Object { Write-Host "      Windows: disco $($_.Number) $($_.FriendlyName) $($_.Size) tipo $($_.ProvisioningType) $($_.Location)" }
+"select vdisk file=`"V:\dentro.vhd`"", "detach vdisk" | Set-Content "$env:TEMP\tres.txt" -Encoding ascii; diskpart /s "$env:TEMP\tres.txt" | Out-Null
+Get-Volume -DriveLetter V | Format-Volume -FileSystem NTFS -NewFileSystemLabel ANTES -Force | Out-Null
 $mal = 0
 function Test-Formato([string]$que, [hashtable]$con) {
     Write-Host "── $que"
@@ -25,10 +38,6 @@ function Test-Formato([string]$que, [hashtable]$con) {
     if ($LASTEXITCODE -eq 0 -and $s -match "1 passed") { Write-Host "ok    $que" } else { Write-Host "MAL   $que"; $script:mal++; $s -split "`n" | Select-Object -Last 25 | ForEach-Object { Write-Host "        $($_.TrimEnd())" } }
 }
 $exe = (Resolve-Path target\debug\refile.exe).Path
-# PRUEBA
-foreach ($c in @{ AllocationUnitSize = 4096 }, @{ Compress = $false; ShortFileNameSupport = $false }, @{ UseLargeFRS = $true }, @{ NoTrim = $true }, @{ DisableHeatGathering = $true }, @{}) { try { Get-Volume -DriveLetter V | Format-Volume -FileSystem NTFS -Full @c | Out-Null; Write-Host "ok    PS $($c.Keys)" } catch { Write-Host "MAL   PS $($c.Keys): $($_.Exception.Message)" } }
-"`n" | format.com V: /FS:NTFS /V:COM /Y 2>&1 | Select-Object -Last 14 | ForEach-Object { Write-Host "      Windows: com $_" }; Write-Host "ok    com $LASTEXITCODE $((Get-Volume -DriveLetter V).FileSystemLabel)"
-try { $w = Get-CimInstance Win32_Volume -Filter "DriveLetter='V:'"; $x = Invoke-CimMethod -InputObject $w -MethodName Format -Arguments @{ FileSystem = "NTFS"; QuickFormat = $false; Label = "WIN32" }; Write-Host "ok    Win32_Volume $($x.ReturnValue) $((Get-Volume -DriveLetter V).FileSystemLabel)" } catch { Write-Host "MAL   Win32_Volume $($_.Exception.Message)" }
 Test-Formato "exFAT rápido" @{ FS = "exFAT"; NOMBRE = "FOTOS" }
 Test-Formato "NTFS rápido, pidiendo permiso a Windows" @{ FS = "NTFS"; NOMBRE = "Mis cosas de ñandú"; REFILE_EXE = $exe }
 Test-Formato "FAT32 rápido" @{ FS = "FAT32"; NOMBRE = "" }
