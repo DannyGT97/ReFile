@@ -411,6 +411,7 @@ async function eject(letter) {
 
 /** Va a un sitio dentro del panel. `mode`: undefined apunta en el historial; "stay" no. */
 async function go(tab, loc, mode, pick) {
+  if (!tab) return newTab(loc); // recién enseñada, aún no hay ninguna pestaña
   let data;
   const load = {
     dir: () => withKey(() => invoke("list_dir", { path: loc.path })), points: () => invoke("checkpoints"), rules: loadRules, home: () => invoke("places"), bin: () => invoke("bin_list"), settings: async () => ({ ...(await invoke("get_settings")), folders: await invoke("folders_state") }),
@@ -2012,6 +2013,7 @@ async function land() {
   if (active) return;
   if (tabs.length) { activate(tabs[last.active] ?? tabs[0]); return active.waking; }
   const { folders } = await side;
+  if (active) return; // mientras tanto han pulsado algo
   await newTab(last.empty || !folders.length ? HOME : dir(folders[0].path));
 }
 /** La ventana se ha cerrado, pero espera oculta: se queda como recién abierta, sin nada cargado. */

@@ -10,7 +10,7 @@
 - "Open with ReFile" in File Explorer's right-click menu, optional.
 - "Show in folder" from browsers and other apps opens ReFile with the file selected.
 - ReFile accepts a folder on the command line and opens it in a tab.
-- Disk usage opens at once with the last measurement and updates in the background.
+- Disk usage opens at once with the last measurement and updates in the background. It also keeps up while other programs are writing to the disk.
 
 ## 0.1.0
 

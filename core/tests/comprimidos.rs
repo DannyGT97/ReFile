@@ -331,6 +331,10 @@ fn el_uso_nota_lo_que_se_borra() {
     let mut p = Pulse::new(100 * gb, s * 60, now);
     p.due(150 * gb, 700 * gb, now + s);
     assert!(!p.due(150 * gb, 700 * gb, now + s * 100) && p.due(150 * gb, 700 * gb, now + s * 301), "si medir es lento, se mide menos");
+    // Con algo escribiendo sin parar nunca se calma: no se puede esperar para siempre.
+    let mut p = Pulse::new(100 * gb, s, now);
+    let seen: Vec<bool> = (1..20).map(|i| p.due(100 * gb + i * gb, 700 * gb, now + s * i as u32)).collect();
+    assert!(!seen[5] && seen.contains(&true), "{seen:?}");
 }
 
 /// Archivos hechos con mala idea: fechas imposibles, miles de nombres iguales y nombres de dispositivo.
