@@ -17,7 +17,7 @@
 
 ![El explorador con la carpeta Descargas abierta](docs/explorer.png)
 
-<sub>Las capturas son de la versión experimental 0.3.0-beta.4, en inglés. En la estable cambian algunos detalles.</sub>
+<sub>Las capturas están en inglés; ReFile también está en castellano.</sub>
 
 - **Ordena con tus reglas.** Cada carpeta tiene las suyas, y lo nuevo puede colocarse solo al llegar.
 - **Todo se puede deshacer.** Cada limpieza deja un punto de restauración, y ReFile nunca borra ni sobrescribe tus archivos por su cuenta.
@@ -65,6 +65,7 @@ cargo run --release -p refile-core --example copiar -- <carpeta de origen> <carp
 | Ordenar una carpeta con reglas | No | Sí |
 | Colocar solo lo que se descarga | No | Sí |
 | Volver al estado anterior a una limpieza | No | Sí |
+| Formatear un disco con copia previa comprobada | No | Sí |
 | Mapa de lo que ocupa espacio | No | Sí |
 | Buscar archivos repetidos | No | Sí |
 | Tamaño de las carpetas en la lista | No | Sí, al pedirlo |
@@ -107,7 +108,7 @@ Hay que sumar hasta medio segundo, que es cada cuánto mira. Si no estás mirand
 
 ### Volver atrás
 
-- **Puntos de restauración.** Cada limpieza se puede deshacer entera, aunque hayas cerrado el programa.
+- **Desde las reglas de cada carpeta.** Con un botón queda como antes de ordenarla, o solo como antes de la última vez, aunque hayas cerrado el programa.
 - **Copia previa en otro disco**, opcional y comprobada antes de mover nada.
 - **Cuarentena.** Lo que sobra se aparta en vez de borrarse. Al vaciarla va a la papelera de Windows.
 - **Preparado para un corte de luz.** El plan se guarda en disco antes del primer movimiento.
@@ -149,6 +150,25 @@ Borrar siempre envía a la papelera de Windows. Desde ReFile puedes verla, devol
 
 Admite comprimidos con contraseña y en varias partes. Al cambiar un ZIP o un 7z, la versión anterior va a la papelera.
 
+### Formatear un disco
+
+- **Formatear discos** internos y externos en NTFS, exFAT o FAT32. Hay que escribir el nombre del disco, y el de Windows nunca se puede elegir.
+- **Copia previa del disco entero** en otro, comprobada archivo por archivo. Si falla uno, no se formatea. Se devuelve desde Puntos de restauración.
+- **Formatear no tiene vuelta atrás.** Borra el disco entero sin pasar por la papelera. Haz la copia previa si dudas.
+
+<table>
+  <tr><td width="50%"><img src="docs/format.png" alt="Formatear un disco"><br><sub>Formatear un disco</sub></td><td width="50%"><img src="docs/restore-points.png" alt="Copias de discos en Puntos de restauración"><br><sub>Copias de discos en Puntos de restauración</sub></td></tr>
+</table>
+
+### Apariencia y canales
+
+- **Ventana translúcida**, con la transparencia que elijas o ninguna.
+- **Dos canales de actualización**, en Ajustes › Actualizaciones. El estable trae solo versiones probadas del todo. El experimental trae antes lo nuevo, sin terminar: puede fallar. Esas versiones están en [Releases](https://github.com/DannyGT97/ReFile/releases) como «Pre-release».
+
+<table>
+  <tr><td width="50%"><img src="docs/appearance.png" alt="Transparencia y tema en Apariencia"><br><sub>Transparencia y tema en Apariencia</sub></td><td width="50%"><img src="docs/updates.png" alt="Canales en Actualizaciones"><br><sub>Canales en Actualizaciones</sub></td></tr>
+</table>
+
 ### Uso del disco
 
 ![Mapa de colores con lo que ocupa cada carpeta](docs/disk-usage.png)
@@ -162,20 +182,6 @@ Admite comprimidos con contraseña y en varias partes. Al cambiar un ZIP o un 7z
 En Ajustes, ReFile busca una vez al día si hay una versión nueva en las releases de este repositorio y la descarga. Se instala sola cuando la ventana está cerrada y no hay nada en marcha; si la tienes abierta, te avisa y decides tú cuándo.
 
 Solo acepta descargas con la firma de quien publica ReFile y de la versión anunciada. Si no coinciden, las descarta. Puedes apagarlo y buscar solo cuando quieras.
-
-## Canal experimental
-
-Lo nuevo sale antes aquí. Son versiones de prueba, sin terminar, y pueden fallar. Están en [Releases](https://github.com/DannyGT97/ReFile/releases) con la etiqueta «Pre-release»; desde ellas, en Ajustes › Actualizaciones, eliges entre el canal estable y el experimental. En la 0.3.0-beta.4:
-
-- **Formatear discos** internos y externos en NTFS, exFAT o FAT32. Hay que escribir el nombre del disco, y el de Windows nunca se puede elegir.
-- **Copia previa del disco entero** en otro, comprobada archivo por archivo. Si falla uno, no se formatea. Se devuelve desde Puntos de restauración.
-- **Dejar una carpeta como estaba** desde sus reglas, con un solo botón.
-- **Ventana translúcida**, con la transparencia que elijas o ninguna.
-
-<table>
-  <tr><td width="50%"><img src="docs/format.png" alt="Formatear un disco"><br><sub>Formatear un disco</sub></td><td width="50%"><img src="docs/restore-points.png" alt="Copias de discos en Puntos de restauración"><br><sub>Copias de discos en Puntos de restauración</sub></td></tr>
-  <tr><td width="50%"><img src="docs/appearance.png" alt="Transparencia y tema en Apariencia"><br><sub>Transparencia y tema en Apariencia</sub></td><td width="50%"><img src="docs/updates.png" alt="Canales en Actualizaciones"><br><sub>Canales en Actualizaciones</sub></td></tr>
-</table>
 
 ## Atajos
 

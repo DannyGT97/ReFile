@@ -17,8 +17,6 @@
 
 ![The explorer with the Downloads folder open](../explorer.png)
 
-<sub>The screenshots show the experimental version 0.3.0-beta.4. Some details differ in the stable one.</sub>
-
 - **Tidies by your rules.** Each folder has its own, and new files can be filed as they arrive.
 - **Everything can be undone.** Every clean-up leaves a restore point, and ReFile never deletes or overwrites your files on its own.
 - **Copies up to 8 times faster than Windows** when there are many small files.
@@ -61,6 +59,7 @@ Measured on an Intel i5-13500, from one NVMe drive to another. For File Explorer
 | Tidy a folder with rules | No | Yes |
 | File downloads automatically | No | Yes |
 | Go back to before a clean-up | No | Yes |
+| Format a drive with a checked backup first | No | Yes |
 | Map of what uses space | No | Yes |
 | Find duplicate files | No | Yes |
 | Folder sizes in the list | No | Yes, on request |
@@ -79,7 +78,7 @@ Measured on an Intel i5-13500, from one NVMe drive to another. For File Explorer
 - **Tidy folders.** You see a proposal first: what moves, where to, and what stays. Nothing is touched until you accept.
 - **Rules per folder**, by extension, text in the name, age or size, with destinations such as `Pictures/{year}`.
 - **Automatic tidying.** A finished download is filed about a second later. If you are not looking at ReFile, a Windows notification tells you, with a button to undo.
-- **Restore points**, with an optional verified backup on another drive before anything moves.
+- **Go back from the rules of each folder.** One button puts it back as it was before it was ever tidied, or only before the last time. An optional verified backup on another drive can be made before anything moves.
 - **Projects and programs are left alone.** A folder with `.git`, `package.json` or `.dll` files, for example, is never taken apart.
 - **Explorer** with tabs, two panes, preview with the space bar, search in subfolders and batch rename.
 - **Name conflicts:** keep both, replace or skip. Whatever is replaced goes to the Recycle Bin.
@@ -95,17 +94,22 @@ Measured on an Intel i5-13500, from one NVMe drive to another. For File Explorer
 
 ![Colored map of what each folder uses](../disk-usage.png)
 
-## Experimental channel
-
-New things come out here first. These are unfinished test versions and may fail. They are in [Releases](https://github.com/DannyGT97/ReFile/releases), marked "Pre-release"; once you have one, Settings › Updates lets you choose between the stable and the experimental channel. In 0.3.0-beta.4:
+## Format a drive
 
 - **Format drives**, internal or external, as NTFS, exFAT or FAT32. You have to type the name of the drive, and the Windows drive can never be chosen.
 - **Back up the whole drive first** to another one, checked file by file. If one fails, nothing is formatted. Bring it back from Restore points.
-- **Put a folder back as it was** from its rules, with a single button.
-- **See-through window**, with as much transparency as you like, or none.
+- **Formatting cannot be undone.** It erases the whole drive and skips the Recycle Bin. Make the backup if in doubt.
 
 <table>
   <tr><td width="50%"><img src="../format.png" alt="Format a drive"><br><sub>Format a drive</sub></td><td width="50%"><img src="../restore-points.png" alt="Drive backups in Restore points"><br><sub>Drive backups in Restore points</sub></td></tr>
+</table>
+
+## Appearance and channels
+
+- **See-through window**, with as much transparency as you like, or none.
+- **Two update channels**, in Settings › Updates. Stable only brings fully tested versions. Experimental brings new things earlier, unfinished: they may fail. Those versions are in [Releases](https://github.com/DannyGT97/ReFile/releases), marked "Pre-release".
+
+<table>
   <tr><td width="50%"><img src="../appearance.png" alt="Transparency and theme in Appearance"><br><sub>Transparency and theme in Appearance</sub></td><td width="50%"><img src="../updates.png" alt="Channels in Updates"><br><sub>Channels in Updates</sub></td></tr>
 </table>
 

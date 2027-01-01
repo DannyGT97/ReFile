@@ -17,8 +17,6 @@
 
 ![O explorador com a pasta Downloads aberta](../explorer.png)
 
-<sub>As capturas são da versão experimental 0.3.0-beta.4. Na estável, alguns detalhes mudam.</sub>
-
 - **Organiza com as suas regras.** Cada pasta tem as dela, e os arquivos novos podem ir para o lugar assim que chegam.
 - **Tudo pode ser desfeito.** Cada organização deixa um ponto de restauração, e o ReFile nunca exclui nem sobrescreve seus arquivos por conta própria.
 - **Copia até 8 vezes mais rápido que o Windows** quando há muitos arquivos pequenos.
@@ -61,6 +59,7 @@ Medido em um Intel i5-13500, de uma unidade NVMe para outra. Para o Explorador f
 | Organizar uma pasta com regras | Não | Sim |
 | Guardar downloads automaticamente | Não | Sim |
 | Voltar ao que era antes de organizar | Não | Sim |
+| Formatar um disco com cópia prévia conferida | Não | Sim |
 | Mapa do que ocupa espaço | Não | Sim |
 | Encontrar arquivos duplicados | Não | Sim |
 | Tamanho das pastas na lista | Não | Sim, quando pedido |
@@ -79,7 +78,7 @@ Medido em um Intel i5-13500, de uma unidade NVMe para outra. Para o Explorador f
 - **Organizar pastas.** Primeiro você vê uma proposta: o que vai, para onde e o que fica. Nada é tocado até você aceitar.
 - **Regras por pasta**, por extensão, texto no nome, idade ou tamanho, com destinos como `Pictures/{year}`.
 - **Organização automática.** Um download concluído vai para o lugar cerca de um segundo depois. Se você não estiver olhando o ReFile, uma notificação do Windows avisa, com um botão para desfazer.
-- **Pontos de restauração**, com cópia de segurança opcional e verificada em outra unidade antes de mover qualquer coisa.
+- **Voltar atrás nas regras de cada pasta.** Um botão deixa a pasta como antes de ser organizada, ou só como antes da última vez. Antes de mover qualquer coisa, é possível fazer uma cópia verificada em outra unidade.
 - **Projetos e programas ficam intactos.** Uma pasta com `.git`, `package.json` ou arquivos `.dll`, por exemplo, nunca é desmontada.
 - **Explorador** com abas, dois painéis, prévia com a barra de espaço, pesquisa em subpastas e renomeação em lote.
 - **Nomes repetidos:** manter os dois, substituir ou pular. O que é substituído vai para a Lixeira.
@@ -95,17 +94,22 @@ Medido em um Intel i5-13500, de uma unidade NVMe para outra. Para o Explorador f
 
 ![Mapa de cores do que cada pasta ocupa](../disk-usage.png)
 
-## Canal experimental
-
-As novidades saem primeiro aqui. São versões de teste, inacabadas, e podem falhar. Estão em [Releases](https://github.com/DannyGT97/ReFile/releases), marcadas como "Pre-release"; a partir delas, em Settings › Updates, você escolhe entre o canal estável e o experimental. Na 0.3.0-beta.4:
+## Formatar um disco
 
 - **Formatar discos** internos e externos em NTFS, exFAT ou FAT32. É preciso digitar o nome do disco, e o do Windows nunca pode ser escolhido.
 - **Cópia prévia do disco inteiro** em outro, conferida arquivo por arquivo. Se um falhar, nada é formatado. Ela é devolvida em Restore points.
-- **Deixar uma pasta como estava** a partir das regras dela, com um só botão.
-- **Janela translúcida**, com a transparência que você quiser, ou nenhuma.
+- **Formatar não tem volta.** Apaga o disco inteiro sem passar pela Lixeira. Na dúvida, faça a cópia prévia.
 
 <table>
   <tr><td width="50%"><img src="../format.png" alt="Formatar um disco"><br><sub>Formatar um disco</sub></td><td width="50%"><img src="../restore-points.png" alt="Cópias de discos em Restore points"><br><sub>Cópias de discos em Restore points</sub></td></tr>
+</table>
+
+## Aparência e canais
+
+- **Janela translúcida**, com a transparência que você quiser, ou nenhuma.
+- **Dois canais de atualização**, em Settings › Updates. O estável traz só versões totalmente testadas. O experimental traz as novidades antes, inacabadas: podem falhar. Essas versões estão em [Releases](https://github.com/DannyGT97/ReFile/releases), marcadas como "Pre-release".
+
+<table>
   <tr><td width="50%"><img src="../appearance.png" alt="Transparência e tema em Appearance"><br><sub>Transparência e tema em Appearance</sub></td><td width="50%"><img src="../updates.png" alt="Canais em Updates"><br><sub>Canais em Updates</sub></td></tr>
 </table>
 

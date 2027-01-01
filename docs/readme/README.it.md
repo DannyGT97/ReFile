@@ -17,8 +17,6 @@
 
 ![L'esploratore con la cartella Download aperta](../explorer.png)
 
-<sub>Le schermate mostrano la versione sperimentale 0.3.0-beta.4. In quella stabile cambiano alcuni dettagli.</sub>
-
 - **Riordina secondo le tue regole.** Ogni cartella ha le sue, e i file nuovi possono andare al loro posto appena arrivano.
 - **Tutto si può annullare.** Ogni riordino lascia un punto di ripristino, e ReFile non elimina né sovrascrive mai i tuoi file di sua iniziativa.
 - **Copia fino a 8 volte più veloce di Windows** quando ci sono molti file piccoli.
@@ -61,6 +59,7 @@ Misurato su un Intel i5-13500, da un'unità NVMe a un'altra. Per Esplora file è
 | Riordinare una cartella con regole | No | Sì |
 | Sistemare i download automaticamente | No | Sì |
 | Tornare a prima di un riordino | No | Sì |
+| Formattare un disco con copia preventiva verificata | No | Sì |
 | Mappa di ciò che occupa spazio | No | Sì |
 | Trovare i file duplicati | No | Sì |
 | Dimensione delle cartelle nell'elenco | No | Sì, su richiesta |
@@ -79,7 +78,7 @@ Misurato su un Intel i5-13500, da un'unità NVMe a un'altra. Per Esplora file è
 - **Riordinare le cartelle.** Prima vedi una proposta: che cosa si sposta, dove, e che cosa resta. Nulla viene toccato finché non accetti.
 - **Regole per cartella**, per estensione, testo nel nome, età o dimensione, con destinazioni come `Pictures/{year}`.
 - **Riordino automatico.** Un download finito va al suo posto circa un secondo dopo. Se non stai guardando ReFile, ti avvisa una notifica di Windows con un pulsante per annullare.
-- **Punti di ripristino**, con una copia di sicurezza facoltativa e verificata su un'altra unità prima di spostare qualsiasi cosa.
+- **Tornare indietro dalle regole di ogni cartella.** Un pulsante la riporta a prima di ogni riordino, o solo a prima dell'ultimo. Prima di spostare qualcosa si può fare una copia verificata su un'altra unità.
 - **Progetti e programmi restano intatti.** Una cartella con `.git`, `package.json` o file `.dll`, per esempio, non viene mai smontata.
 - **Esploratore** con schede, due riquadri, anteprima con la barra spaziatrice, ricerca nelle sottocartelle e rinomina in blocco.
 - **Nomi in conflitto:** tenere entrambi, sostituire o saltare. Ciò che viene sostituito va nel Cestino.
@@ -95,17 +94,22 @@ Misurato su un Intel i5-13500, da un'unità NVMe a un'altra. Per Esplora file è
 
 ![Mappa a colori di quanto occupa ogni cartella](../disk-usage.png)
 
-## Canale sperimentale
-
-Le novità escono prima qui. Sono versioni di prova, non finite, e possono avere errori. Si trovano in [Releases](https://github.com/DannyGT97/ReFile/releases) con l'etichetta "Pre-release"; da lì, in Settings › Updates, scegli tra il canale stabile e quello sperimentale. Nella 0.3.0-beta.4:
+## Formattare un disco
 
 - **Formattare dischi** interni ed esterni in NTFS, exFAT o FAT32. Bisogna scrivere il nome del disco, e quello di Windows non si può mai scegliere.
 - **Copia preventiva dell'intero disco** su un altro, verificata file per file. Se uno fallisce, non si formatta nulla. Si recupera da Restore points.
-- **Riportare una cartella com'era** dalle sue regole, con un solo pulsante.
-- **Finestra traslucida**, con la trasparenza che preferisci, o nessuna.
+- **La formattazione non si può annullare.** Cancella l'intero disco senza passare dal Cestino. Nel dubbio, fai la copia preventiva.
 
 <table>
   <tr><td width="50%"><img src="../format.png" alt="Formattare un disco"><br><sub>Formattare un disco</sub></td><td width="50%"><img src="../restore-points.png" alt="Copie dei dischi in Restore points"><br><sub>Copie dei dischi in Restore points</sub></td></tr>
+</table>
+
+## Aspetto e canali
+
+- **Finestra traslucida**, con la trasparenza che preferisci, o nessuna.
+- **Due canali di aggiornamento**, in Settings › Updates. Quello stabile porta solo versioni provate a fondo. Quello sperimentale porta prima le novità, non finite: possono avere errori. Quelle versioni sono in [Releases](https://github.com/DannyGT97/ReFile/releases) con l'etichetta "Pre-release".
+
+<table>
   <tr><td width="50%"><img src="../appearance.png" alt="Trasparenza e tema in Appearance"><br><sub>Trasparenza e tema in Appearance</sub></td><td width="50%"><img src="../updates.png" alt="Canali in Updates"><br><sub>Canali in Updates</sub></td></tr>
 </table>
 

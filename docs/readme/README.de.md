@@ -17,8 +17,6 @@
 
 ![Der Explorer mit dem geöffneten Download-Ordner](../explorer.png)
 
-<sub>Die Bilder zeigen die experimentelle Version 0.3.0-beta.4. In der stabilen sind einige Details anders.</sub>
-
 - **Räumt nach deinen Regeln auf.** Jeder Ordner hat eigene, und neue Dateien können gleich beim Eintreffen einsortiert werden.
 - **Alles lässt sich rückgängig machen.** Jedes Aufräumen hinterlässt einen Wiederherstellungspunkt, und ReFile löscht oder überschreibt deine Dateien nie von sich aus.
 - **Kopiert bis zu 8-mal schneller als Windows**, wenn es viele kleine Dateien sind.
@@ -61,6 +59,7 @@ Gemessen auf einem Intel i5-13500, von einem NVMe-Laufwerk auf ein anderes. Für
 | Ordner nach Regeln aufräumen | Nein | Ja |
 | Downloads automatisch einsortieren | Nein | Ja |
 | Zurück zum Stand vor dem Aufräumen | Nein | Ja |
+| Laufwerk formatieren, mit geprüfter Sicherung vorab | Nein | Ja |
 | Karte der Speicherbelegung | Nein | Ja |
 | Doppelte Dateien finden | Nein | Ja |
 | Ordnergrößen in der Liste | Nein | Ja, auf Wunsch |
@@ -79,7 +78,7 @@ Gemessen auf einem Intel i5-13500, von einem NVMe-Laufwerk auf ein anderes. Für
 - **Ordner aufräumen.** Zuerst siehst du einen Vorschlag: was wohin kommt und was bleibt. Nichts wird angefasst, bis du zustimmst.
 - **Regeln pro Ordner**, nach Endung, Text im Namen, Alter oder Größe, mit Zielen wie `Pictures/{year}`.
 - **Automatisches Aufräumen.** Ein fertiger Download wird etwa eine Sekunde später einsortiert. Wenn du ReFile gerade nicht vor dir hast, meldet es eine Windows-Benachrichtigung mit Knopf zum Rückgängigmachen.
-- **Wiederherstellungspunkte**, auf Wunsch mit geprüfter Sicherung auf einem anderen Laufwerk, bevor etwas verschoben wird.
+- **Zurück über die Regeln jedes Ordners.** Eine Schaltfläche stellt den Zustand vor dem ersten Aufräumen wieder her oder nur den vor dem letzten. Auf Wunsch entsteht vor dem Verschieben eine geprüfte Sicherung auf einem anderen Laufwerk.
 - **Projekte und Programme bleiben unberührt.** Ein Ordner mit `.git`, `package.json` oder `.dll`-Dateien wird zum Beispiel nie zerlegt.
 - **Explorer** mit Tabs, zwei Bereichen, Vorschau mit der Leertaste, Suche in Unterordnern und Umbenennen im Stapel.
 - **Namenskonflikte:** beide behalten, ersetzen oder überspringen. Ersetztes landet im Papierkorb.
@@ -95,17 +94,22 @@ Gemessen auf einem Intel i5-13500, von einem NVMe-Laufwerk auf ein anderes. Für
 
 ![Farbige Karte mit dem Platzbedarf jedes Ordners](../disk-usage.png)
 
-## Experimenteller Kanal
-
-Neues erscheint zuerst hier. Es sind unfertige Testversionen, die Fehler haben können. Sie stehen unter [Releases](https://github.com/DannyGT97/ReFile/releases) mit dem Hinweis „Pre-release“; in ihnen wählst du unter Settings › Updates zwischen dem stabilen und dem experimentellen Kanal. In 0.3.0-beta.4:
+## Ein Laufwerk formatieren
 
 - **Laufwerke formatieren**, intern oder extern, mit NTFS, exFAT oder FAT32. Der Name des Laufwerks muss eingetippt werden, und das Windows-Laufwerk lässt sich nie auswählen.
 - **Vorher das ganze Laufwerk sichern**, auf ein anderes und Datei für Datei geprüft. Schlägt eine fehl, wird nichts formatiert. Zurückholen lässt es sich unter Restore points.
-- **Einen Ordner zurücksetzen**, direkt in seinen Regeln und mit einer einzigen Schaltfläche.
-- **Durchscheinendes Fenster**, so transparent, wie du willst, oder gar nicht.
+- **Formatieren lässt sich nicht rückgängig machen.** Es löscht das ganze Laufwerk am Papierkorb vorbei. Im Zweifel vorher sichern.
 
 <table>
   <tr><td width="50%"><img src="../format.png" alt="Ein Laufwerk formatieren"><br><sub>Ein Laufwerk formatieren</sub></td><td width="50%"><img src="../restore-points.png" alt="Laufwerkskopien unter Restore points"><br><sub>Laufwerkskopien unter Restore points</sub></td></tr>
+</table>
+
+## Aussehen und Kanäle
+
+- **Durchscheinendes Fenster**, so transparent, wie du willst, oder gar nicht.
+- **Zwei Update-Kanäle** unter Settings › Updates. Der stabile bringt nur vollständig getestete Versionen. Der experimentelle bringt Neues früher und unfertig: Es kann Fehler geben. Diese Versionen stehen unter [Releases](https://github.com/DannyGT97/ReFile/releases) mit dem Hinweis „Pre-release“.
+
+<table>
   <tr><td width="50%"><img src="../appearance.png" alt="Transparenz und Design unter Appearance"><br><sub>Transparenz und Design unter Appearance</sub></td><td width="50%"><img src="../updates.png" alt="Kanäle unter Updates"><br><sub>Kanäle unter Updates</sub></td></tr>
 </table>
 

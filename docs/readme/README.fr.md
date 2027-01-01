@@ -17,8 +17,6 @@
 
 ![L'explorateur avec le dossier Téléchargements ouvert](../explorer.png)
 
-<sub>Les captures montrent la version expérimentale 0.3.0-beta.4. Quelques détails diffèrent dans la version stable.</sub>
-
 - **Range selon vos règles.** Chaque dossier a les siennes, et les nouveaux fichiers peuvent être rangés dès leur arrivée.
 - **Tout peut être annulé.** Chaque rangement laisse un point de restauration, et ReFile ne supprime ni n'écrase jamais vos fichiers de lui-même.
 - **Copie jusqu'à 8 fois plus vite que Windows** quand il y a beaucoup de petits fichiers.
@@ -61,6 +59,7 @@ Mesuré sur un Intel i5-13500, d'un disque NVMe à un autre. Pour l'Explorateur,
 | Ranger un dossier avec des règles | Non | Oui |
 | Ranger les téléchargements automatiquement | Non | Oui |
 | Revenir à l'état d'avant un rangement | Non | Oui |
+| Formater un disque après une copie vérifiée | Non | Oui |
 | Carte de ce qui occupe l'espace | Non | Oui |
 | Trouver les fichiers en double | Non | Oui |
 | Taille des dossiers dans la liste | Non | Oui, à la demande |
@@ -79,7 +78,7 @@ Mesuré sur un Intel i5-13500, d'un disque NVMe à un autre. Pour l'Explorateur,
 - **Ranger les dossiers.** Vous voyez d'abord une proposition : ce qui bouge, où, et ce qui reste. Rien n'est touché avant votre accord.
 - **Des règles par dossier**, selon l'extension, le texte du nom, l'âge ou la taille, avec des destinations comme `Pictures/{year}`.
 - **Rangement automatique.** Un téléchargement terminé est rangé environ une seconde plus tard. Si vous ne regardez pas ReFile, une notification Windows vous prévient, avec un bouton pour annuler.
-- **Points de restauration**, avec une sauvegarde facultative et vérifiée sur un autre disque avant tout déplacement.
+- **Revenir en arrière depuis les règles de chaque dossier.** Un bouton le remet comme avant tout rangement, ou seulement comme avant le dernier. Une sauvegarde vérifiée sur un autre disque est possible avant tout déplacement.
 - **Projets et programmes restent intacts.** Un dossier contenant `.git`, `package.json` ou des fichiers `.dll`, par exemple, n'est jamais démonté.
 - **Explorateur** avec onglets, deux volets, aperçu avec la barre d'espace, recherche dans les sous-dossiers et renommage par lot.
 - **Noms en conflit :** garder les deux, remplacer ou ignorer. Ce qui est remplacé va à la Corbeille.
@@ -95,17 +94,22 @@ Mesuré sur un Intel i5-13500, d'un disque NVMe à un autre. Pour l'Explorateur,
 
 ![Carte en couleurs de ce qu'occupe chaque dossier](../disk-usage.png)
 
-## Canal expérimental
-
-Les nouveautés sortent d'abord ici. Ce sont des versions d'essai, inachevées, qui peuvent échouer. Elles se trouvent dans [Releases](https://github.com/DannyGT97/ReFile/releases) avec la mention « Pre-release » ; à partir de l'une d'elles, Settings › Updates permet de choisir entre le canal stable et le canal expérimental. Dans la 0.3.0-beta.4 :
+## Formater un disque
 
 - **Formater des disques** internes ou externes en NTFS, exFAT ou FAT32. Il faut saisir le nom du disque, et celui de Windows ne peut jamais être choisi.
 - **Copie préalable du disque entier** sur un autre, vérifiée fichier par fichier. Si un seul échoue, rien n'est formaté. On la récupère dans Restore points.
-- **Remettre un dossier comme avant** depuis ses règles, avec un seul bouton.
-- **Fenêtre translucide**, avec la transparence de votre choix, ou aucune.
+- **Un formatage est définitif.** Il efface tout le disque sans passer par la Corbeille. Dans le doute, faites la copie préalable.
 
 <table>
   <tr><td width="50%"><img src="../format.png" alt="Formater un disque"><br><sub>Formater un disque</sub></td><td width="50%"><img src="../restore-points.png" alt="Copies de disques dans Restore points"><br><sub>Copies de disques dans Restore points</sub></td></tr>
+</table>
+
+## Apparence et canaux
+
+- **Fenêtre translucide**, avec la transparence de votre choix, ou aucune.
+- **Deux canaux de mise à jour**, dans Settings › Updates. Le canal stable n'apporte que des versions entièrement testées. Le canal expérimental apporte les nouveautés plus tôt, inachevées : elles peuvent échouer. Ces versions se trouvent dans [Releases](https://github.com/DannyGT97/ReFile/releases) avec la mention « Pre-release ».
+
+<table>
   <tr><td width="50%"><img src="../appearance.png" alt="Transparence et thème dans Appearance"><br><sub>Transparence et thème dans Appearance</sub></td><td width="50%"><img src="../updates.png" alt="Canaux dans Updates"><br><sub>Canaux dans Updates</sub></td></tr>
 </table>
 
