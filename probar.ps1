@@ -10,7 +10,7 @@ $ErrorActionPreference = "Stop"
 $base = "$PSScriptRoot\target\publicar"
 if (-not $Instalador) {
     $Instalador = if ($Volver) {
-        Get-ChildItem $base -Directory -Filter "v*" -ErrorAction SilentlyContinue | Sort-Object { [version]$_.Name.Substring(1) } -Descending | ForEach-Object { "$($_.FullName)\ReFile-installer.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+        Get-ChildItem $base -Directory -Filter "v*" -ErrorAction SilentlyContinue | Where-Object Name -match "^v[\d.]+$" | Sort-Object { [version]$_.Name.Substring(1) } -Descending | ForEach-Object { "$($_.FullName)\ReFile-installer.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
     } else { "$base\prueba\ReFile-installer-prueba.exe" }
 }
 if (-not $Instalador -or -not (Test-Path -LiteralPath $Instalador)) { throw "No hay ningún instalador preparado" }
