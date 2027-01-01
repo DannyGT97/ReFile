@@ -126,6 +126,14 @@ $e = Get-Explorers; Write-Host "      Panel de control: $e"
 Confirm-That "el Panel de control sigue en el Explorador" ($e.Count -ge 1)
 
 Close-All
+# Poner otra versión encima con el programa abierto, como hace probar.ps1: sin preguntar, y vuelve a abrirse.
+Start-Process "$carpeta\refile.exe"; Start-Sleep 5
+$viejo = (Get-Process refile | Select-Object -First 1).Id; $ajustes = Get-Content "$datos\ajustes.json" -Raw -ErrorAction SilentlyContinue
+& "$PSScriptRoot\..\probar.ps1" -Instalador $Instalador
+for ($i = 0; $i -lt 20 -and -not (Get-Process refile -ErrorAction SilentlyContinue | Where-Object Id -ne $viejo); $i++) { Start-Sleep 1 }
+Confirm-That "se actualiza abierto, sin preguntar, y vuelve" ((Get-Process refile -ErrorAction SilentlyContinue | Where-Object Id -ne $viejo) -and -not (Get-Process -Id $viejo -ErrorAction SilentlyContinue))
+Confirm-That "y las carpetas se siguen abriendo con él" (Test-Path $orden)
+Close-All
 # El desinstalador sigue desde una copia temporal: se espera a que acabe.
 Start-Process "$carpeta\uninstall.exe" -ArgumentList "/S" -Wait
 for ($i = 0; $i -lt 30 -and (Test-Path "$carpeta\refile.exe"); $i++) { Start-Sleep 1 }
