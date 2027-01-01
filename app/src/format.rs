@@ -76,6 +76,7 @@ fn read(w: &Wmi) -> windows::core::Result<Vec<Drive>> {
             kind: v.number("DriveType").unwrap_or(0) as u32,
             system: letter == windows_on || paging.contains(&letter) || yes("IsBoot") || yes("IsSystem"),
             read_only: yes("IsReadOnly") || disk.is_some_and(|d| d.yes("IsReadOnly")),
+            thin: disk.and_then(|d| d.number("ProvisioningType")) == Some(1),
             neighbours: parts.iter().filter(|p| !on.is_empty() && p.number("DiskNumber") == Some(on[0] as u64)).filter_map(letter_of).filter(|l| *l != letter).collect(),
             disks: on,
         });
@@ -319,7 +320,6 @@ pub fn launch(exe: &std::path::Path, order: &Order, progress: impl Fn(u32)) -> R
         let _ = CloseHandle(info.hProcess);
         match code {
             0 => Ok(()),
-            // Pasa en discos virtuales y otros que crecen según se usan.
             1 if order.full => Err("Windows no admite el formateo completo en este disco: prueba con el rápido".into()),
             _ => Err(explain(code)),
         }
@@ -512,7 +512,7 @@ mod tests {
         let (fs, label, full) = (std::env::var("FS").unwrap(), std::env::var("NOMBRE").unwrap(), std::env::var("COMPLETO").is_ok());
         let d = find();
         println!("{d:?}");
-        assert!(d.model.contains("Virtual") && d.total < 4 << 30, "no es el disco virtual de la prueba");
+        assert!(d.total < 2 << 30 && (d.model.contains("Virtual") || d.label == "TROZO"), "no es un disco de la prueba");
         assert_eq!(rules::refuse(&d, &keep(None)), None);
         let order = Order { drive: d.clone(), filesystem: fs.clone(), label: label.clone(), full, force: false };
         if std::env::var_os("EN_USO").is_some() {

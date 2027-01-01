@@ -29,6 +29,9 @@ pub struct Drive {
     /// Windows arranca de él, está en él o guarda ahí algo que necesita.
     pub system: bool,
     pub read_only: bool,
+    /// Discos virtuales y similares, que solo ocupan lo que se usa. Windows no les hace un NTFS completo.
+    #[serde(default)]
+    pub thin: bool,
     /// Otras particiones con letra en el mismo aparato: no se tocan, y conviene decirlo.
     pub neighbours: Vec<char>,
 }
@@ -59,6 +62,11 @@ impl Drive {
             (Some(l), false) => format!("{} {l}:", self.label),
             (None, _) => self.name(),
         }
+    }
+
+    /// ¿Admite el formateo completo?
+    pub fn full(&self, filesystem: &str) -> bool {
+        !(self.thin && filesystem == "NTFS")
     }
 
     /// Sistemas de archivos que valen para su tamaño, el recomendado primero.
@@ -143,6 +151,9 @@ pub fn approve(order: &Order, now: Option<&Drive>, keep: &[Keep]) -> Result<(&'s
         return Err(No::Refused);
     }
     let fs = now.choices().into_iter().find(|c| *c == order.filesystem).ok_or(No::Refused)?;
+    if order.full && !now.full(fs) {
+        return Err(No::Refused);
+    }
     Ok((fs, label(&order.label, fs).map_err(|_| No::Refused)?))
 }
 
@@ -197,6 +208,9 @@ mod tests {
         assert_eq!(approve(&order(Drive { system: false, ..windows.clone() }, "NTFS", ""), Some(&windows), &[]), Err(No::Refused));
         assert_eq!(approve(&order(usb(), "exFAT", ""), Some(&usb()), &[(r"F:\Mis cosas".into(), "x")]), Err(No::Refused));
         assert_eq!(approve(&order(usb(), "FAT32", ""), Some(&usb()), &[]), Err(No::Refused), "no cabe en FAT32");
+        let thin = Drive { thin: true, ..usb() };
+        let whole = |fs: &str| approve(&Order { full: true, ..order(thin.clone(), fs, "") }, Some(&thin), &[]).is_ok();
+        assert!(!whole("NTFS") && whole("exFAT"), "el completo que Windows no hace");
         assert_eq!(approve(&order(usb(), "exFAT", "un nombre larguísimo"), Some(&usb()), &[]), Err(No::Refused));
     }
 

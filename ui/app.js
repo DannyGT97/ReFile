@@ -633,8 +633,10 @@ function formatView(tab, all) {
   let it = all.find((x) => x.drive.letter === tab.loc.page) ?? all.find((x) => !x.refuse) ?? all[0];
   const named = (x) => `${x.drive.label || tr("Disco local")} (${x.drive.letter}:)`;
   const disk = h("select", { id: "f-disco", "aria-label": tr("Disco"), onchange: () => { it = all[disk.value]; draw(); } }, all.map((x, i) => h("option", { value: i, selected: x === it }, `${named(x)}, ${size(x.drive.total)}`)));
-  const fs = h("select", { id: "f-sistema", "aria-label": tr("Formato") }), name = h("input", { id: "f-nombre", type: "text", "aria-label": tr("Nombre"), autocomplete: "off", spellcheck: false });
+  const fs = h("select", { id: "f-sistema", "aria-label": tr("Formato"), onchange: () => modes() }), name = h("input", { id: "f-nombre", type: "text", "aria-label": tr("Nombre"), autocomplete: "off", spellcheck: false });
   const how = h("select", { id: "f-modo", "aria-label": tr("Modo") }, h("option", { value: "" }, tr("Rápido")), h("option", { value: "1" }, tr("Completo")));
+  // A los discos virtuales Windows no les hace un NTFS completo: no se ofrece.
+  const modes = () => { const full = how.lastElementChild; full.disabled = it.drive.thin && fs.value === "NTFS"; if (full.disabled) how.value = ""; };
   const copy = h("select", { id: "f-copia", "aria-label": tr("Copia antes de formatear"), onchange: () => warn() });
   const loss = h("p", { className: "aviso mal" });
   const warn = () => loss.replaceChildren(h("b", {}, tr("Se borrará todo lo que hay en este disco.")), " ", copy.value ? tr("Antes se copia y se comprueba archivo por archivo: si falla uno solo, no se formatea. La copia queda en Puntos de restauración.") : tr("No pasa por la papelera: ni Ctrl+Z ni los puntos de restauración pueden recuperarlo."));
@@ -656,6 +658,7 @@ function formatView(tab, all) {
     fs.replaceChildren(...it.choices.map((c) => h("option", { value: c }, c)));
     name.value = drive.label;
     how.value = typed.value = "";
+    modes();
     const full_ = drive.filesystem && it.holds.length > 0; // vacío o sin formato no hay nada que copiar
     copy.replaceChildren(...(full_ ? it.rooms : []).map((x) => h("option", { value: x.letter }, tr`En ${`${x.label || tr("Disco local")} (${x.letter}:)`}`)), h("option", { value: "" }, tr("Sin copia")));
     if (full_ && it.rooms[0]?.same_device) copy.value = "";
