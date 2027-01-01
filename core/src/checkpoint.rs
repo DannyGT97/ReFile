@@ -594,7 +594,7 @@ fn make_dirs(dir: &Path, log: &mut Writer) -> io::Result<()> {
     Ok(())
 }
 
-enum CopyError {
+pub(crate) enum CopyError {
     Source(String),
     Dest(io::Error),
 }
@@ -617,7 +617,8 @@ fn copy_verified(from: &Path, to: &Path, op: &Op, bytes: &dyn Fn(u64), job: &Job
     Ok(Some(hash))
 }
 
-fn copy_file(from: &Path, to: &Path, bytes: &dyn Fn(u64), job: &Job) -> Result<Option<String>, CopyError> {
+/// Copia, relee del disco lo copiado y compara. `None` si se canceló.
+pub(crate) fn copy_file(from: &Path, to: &Path, bytes: &dyn Fn(u64), job: &Job) -> Result<Option<String>, CopyError> {
     let src = |e: io::Error| CopyError::Source(explain(&e));
     let dst = CopyError::Dest;
     let mut input = File::open(from).map_err(src)?;

@@ -414,7 +414,7 @@ async function go(tab, loc, mode, pick) {
   if (!tab) return newTab(loc); // recién enseñada, aún no hay ninguna pestaña
   let data;
   const load = {
-    dir: () => withKey(() => invoke("list_dir", { path: loc.path })), points: () => invoke("checkpoints"), rules: loadRules, home: () => invoke("places"), format: () => invoke("format_drives"), bin: () => invoke("bin_list"), settings: async () => ({ ...(await invoke("get_settings")), folders: await invoke("folders_state") }),
+    dir: () => withKey(() => invoke("list_dir", { path: loc.path })), points: () => Promise.all([invoke("checkpoints"), invoke("rescues")]), rules: loadRules, home: () => invoke("places"), format: () => invoke("format_drives"), bin: () => invoke("bin_list"), settings: async () => ({ ...(await invoke("get_settings")), folders: await invoke("folders_state") }),
     usage: async () => ((await invoke("usage_known", { root: loc.path })) ? invoke : (c, a) => busy(tr("Midiendo carpetas"), true, c, a))("usage", { root: loc.path, path: loc.at, again: !!loc.fresh || mode === "again" }), repeated: () => findRepeated(loc.path),
   };
   try { data = await load[loc.type](); } catch (e) {
@@ -635,6 +635,9 @@ function formatView(tab, all) {
   const disk = h("select", { id: "f-disco", "aria-label": tr("Disco"), onchange: () => { it = all[disk.value]; draw(); } }, all.map((x, i) => h("option", { value: i, selected: x === it }, `${named(x)}, ${size(x.drive.total)}`)));
   const fs = h("select", { id: "f-sistema", "aria-label": tr("Formato") }), name = h("input", { id: "f-nombre", type: "text", "aria-label": tr("Nombre"), autocomplete: "off", spellcheck: false });
   const how = h("select", { id: "f-modo", "aria-label": tr("Modo") }, h("option", { value: "" }, tr("Rápido")), h("option", { value: "1" }, tr("Completo")));
+  const copy = h("select", { id: "f-copia", "aria-label": tr("Copia antes de formatear"), onchange: () => warn() });
+  const loss = h("p", { className: "aviso mal" });
+  const warn = () => loss.replaceChildren(h("b", {}, tr("Se borrará todo lo que hay en este disco.")), " ", copy.value ? tr("Antes se copia y se comprueba archivo por archivo: si falla uno solo, no se formatea. La copia queda en Puntos de restauración.") : tr("No pasa por la papelera: ni Ctrl+Z ni los puntos de restauración pueden recuperarlo."));
   const typed = h("input", { id: "f-confirmar", type: "text", "aria-label": tr("Nombre del disco para confirmar"), autocomplete: "off", spellcheck: false, oninput: check });
   const body = h("div", { className: "cuerpo ajustes" }), act = h("button", { className: "boton principal grave", onclick: start }), said_ = h("div", { role: "status" });
   const say = (text, bad) => said_.replaceChildren(h("span", { className: bad ? "ojo" : "tenue" }, text));
@@ -643,7 +646,7 @@ function formatView(tab, all) {
     if (!formatting && !said_.querySelector(".ojo")) say(act.disabled && !it.refuse ? tr("Falta confirmar el nombre del disco, al final.") : "");
   }
   function step() {
-    for (const e of [disk, fs, name, how, typed]) e.disabled = !!formatting;
+    for (const e of [disk, fs, name, how, copy, typed]) e.disabled = !!formatting;
     if (formatting) said_.replaceChildren(h("span", {}, tr`Formateando ${formatting.name}. `, h("span", { className: "tenue" }, formatting.percent ? tr`${num(formatting.percent)} %. No desconectes el disco.` : tr("Windows te pedirá permiso de administrador."))), h("progress", { max: 100, value: formatting.percent || null, "aria-label": tr("Avance del formateo") }));
     check();
   }
@@ -653,6 +656,10 @@ function formatView(tab, all) {
     fs.replaceChildren(...it.choices.map((c) => h("option", { value: c }, c)));
     name.value = drive.label;
     how.value = typed.value = "";
+    const full_ = drive.filesystem && it.holds.length > 0; // vacío o sin formato no hay nada que copiar
+    copy.replaceChildren(...(full_ ? it.rooms : []).map((x) => h("option", { value: x.letter }, tr`En ${`${x.label || tr("Disco local")} (${x.letter}:)`}`)), h("option", { value: "" }, tr("Sin copia")));
+    if (full_ && it.rooms[0]?.same_device) copy.value = "";
+    warn();
     body.replaceChildren(...[h("header", {}, h("h1", {}, title), h("p", { className: "tenue" }, tr("Borra un disco entero y lo deja listo para usar. Lo hace Windows, y antes pide permiso de administrador."))),
       card(tr("Qué disco"), line(drive.model || tr("Disco sin nombre"), tr`${kind}, de ${size(drive.total)}. ${drive.filesystem ? tr`Tiene ${size(drive.used)} ocupados.` : tr("Está sin formato.")}`, disk),
         it.holds.length > 0 && line(tr("Lo que hay dentro"), it.holds.join(", ") + (it.more > 0 ? tr` y ${num(it.more)} más` : "")),
@@ -661,18 +668,20 @@ function formatView(tab, all) {
         drive.neighbours.length > 0 && h("p", { className: "aviso" }, tr`En el mismo aparato está ${drive.neighbours.map((l) => `${l}:`).join(", ")}, que no se toca.`)),
       !it.refuse && card(tr("Cómo queda"), line(tr("Formato"), tr("NTFS es el de Windows. exFAT sirve también en Mac, teles y consolas."), fs), line(tr("Nombre"), tr("Como se verá en el lateral."), name),
         line(tr("Modo"), tr("El rápido tarda unos segundos. El completo revisa todo el disco y puede tardar horas."), how)),
-      !it.refuse && card(tr("Confirmación"), h("p", { className: "aviso mal" }, h("b", {}, tr("Se borrará todo lo que hay en este disco.")), " ", tr("No pasa por la papelera: ni Ctrl+Z ni los puntos de restauración pueden recuperarlo.")),
+      !it.refuse && full_ && card(tr("Por si acaso"), line(tr("Copia antes de formatear"), it.rooms.length ? tr`Guarda lo que hay (${size(drive.used)}) en otro disco, para poder devolverlo. Tarda según lo que ocupe.` : tr`No hay otro disco con ${size(drive.used)} libres para guardarla.`, copy)),
+      !it.refuse && card(tr("Confirmación"), loss,
         line(tr`Escribe ${it.password}`, tr("Así no se formatea uno por otro."), typed))].filter(Boolean));
     say("");
     step();
   }
   async function start() {
     if (act.disabled) return;
-    const { drive } = it, root = `${drive.letter}:`, asked = { drive, filesystem: fs.value, label: name.value, full: !!how.value, typed: typed.value };
+    const { drive } = it, root = `${drive.letter}:`, asked = { drive, filesystem: fs.value, label: name.value, full: !!how.value, typed: typed.value, copy: null }, to = copy.value;
     formatting = { name: named(it), letter: drive.letter, percent: 0 };
     step();
     for (const p of panes()) if (p.loc?.path?.toUpperCase().startsWith(root)) await go(p, HOME, "stay");
     try {
+      if (to) asked.copy = await busy(tr("Copiando el disco"), true, "rescue_drive", { drive, to, typed: asked.typed });
       await invoke("format_drive", asked);
       formatting = null;
       toast(tr`${root} está formateado y listo para usar`);
@@ -1686,7 +1695,46 @@ const STATUS = {
   partly_restored: [tr("Deshecha en parte: puedes repetirlo"), "ojo"], untouched: [tr("Cancelada antes de mover nada"), ""],
 };
 
-function points(tab, list) {
+/** Lo común de los dos apartados: los de ordenar recuerdan de dónde salió cada archivo; los de formatear son copias. */
+function pointsPage(tab, text, extra, items, none) {
+  const disks = tab.loc.page === "disks";
+  show(tab, tr("Puntos de restauración"), "reloj",
+    h("div", { className: "cabeza" }, h("h1", {}, tr("Puntos de restauración")),
+      h("div", { className: "conmutador apartados", role: "tablist" }, [[false, tr("Carpetas ordenadas")], [true, tr("Discos formateados")]].map(([d, name]) => h("button", { role: "tab", "aria-selected": String(d === disks), onclick: () => go(tab, d ? { ...POINTS, page: "disks" } : POINTS, "stay") }, name))),
+      h("p", { className: "tenue" }, text), extra),
+    h("div", { className: "cuerpo" }, items.length ? items : h("p", { className: "vacio" }, none)));
+  tab.shows = () => document.querySelector("dialog[open]") || go(tab, tab.loc, "stay");
+}
+
+function diskPoints(tab, copies) {
+  const named = (c) => `${c.drive.label || tr("Disco local")} (${c.drive.letter}:)`;
+  const again = () => tab.loc?.type === "points" && go(tab, tab.loc, "stay");
+  const back = async (c) => {
+    let volumes;
+    try { volumes = (await invoke("format_drives")).filter((x) => x.drive.filesystem && [2, 3].includes(x.drive.kind) && !x.drive.read_only); } catch (e) { return toast(e); }
+    const to = h("select", { id: "f-destino" }, volumes.map((x) => h("option", { value: x.drive.letter, selected: x.drive.letter === c.drive.letter }, `${x.drive.label || tr("Disco local")} (${x.drive.letter}:)`)));
+    if (!(await ask(tr`Devolver lo de ${named(c)}`, [h("p", {}, tr`${files(c.files)} (${size(c.bytes)}) se copiarán al disco que elijas. Lo que ya haya no se toca, y la copia se queda donde está.`), h("div", { className: "lote" }, h("label", { htmlFor: to.id }, tr("Devolver a")), to)], tr("Devolver")))) return;
+    try {
+      const r = await busy(tr("Devolviendo el disco"), true, "rescue_back", { dir: c.dir, to: to.value });
+      toast(r.failed.length ? tr`${files(r.failed.length)} no han podido volver` : tr`Todo está de vuelta en ${`${to.value}:`}`);
+      if (r.failed.length) await ask(tr("No han podido volver"), h("ul", {}, r.failed.slice(0, 200).map((f) => h("li", { className: "ruta" }, tr`${f.path}: ${f.why}`))), tr("Entendido"), tr("Cerrar"));
+    } catch (e) { toast(e); }
+  };
+  const drop = async (c) => {
+    if (!(await ask(tr("Borrar la copia del disco"), h("p", {}, tr`La copia de ${named(c)} (${size(c.bytes)}) irá a la papelera de Windows. Sin ella, lo que había en el disco no se puede recuperar.`), tr("Borrar copia")))) return;
+    try { await busy(tr("Enviando a la papelera"), false, "rescue_drop", { dir: c.dir }); toast(tr("Copia enviada a la papelera")); } catch (e) { toast(e); }
+    again();
+  };
+  pointsPage(tab, tr("Antes de formatear un disco se puede guardar una copia de todo lo que había. Devolverla no quita nada de lo que haya después."), null, copies.map((c) => h("article", { className: "punto" },
+    h("time", {}, day.format(c.created_ms), h("span", {}, hour.format(c.created_ms))),
+    h("div", {}, h("p", { className: "ruta" }, named(c), h("span", { className: "tenue" }, c.drive.model ? ` ${c.drive.model}` : "")), h("p", { className: "ruta tenue" }, c.dir), h("p", { className: "tenue" }, tr`${files(c.files)}, ${size(c.bytes)}.`),
+      h("p", { className: c.done ? "" : "ojo" }, c.done ? tr("Entera y comprobada") : tr("A medias: no sirve para recuperar el disco"))),
+    h("div", { className: "acciones" }, c.done && h("button", { className: "boton principal", onclick: () => back(c) }, tr("Devolver")), h("button", { className: "boton", onclick: () => newTab(dir(c.dir)) }, tr("Abrir copia")), h("button", { className: "boton", onclick: () => drop(c) }, tr("Borrar copia"))))),
+    tr("Aquí aparecerán las copias que hagas antes de formatear un disco."));
+}
+
+function points(tab, [list, copies]) {
+  if (tab.loc.page === "disks") return diskPoints(tab, copies);
   const held = list.filter((c) => c.quarantine_files);
   const heldFiles = held.reduce((t, c) => t + c.quarantine_files, 0);
   const heldSize = held.reduce((t, c) => t + c.quarantine_size, 0);
@@ -1705,11 +1753,9 @@ function points(tab, list) {
     if (same(tab.loc, POINTS)) go(tab, POINTS, "stay");
   };
   const open = (label, path) => h("button", { className: "boton", onclick: () => invoke("open_path", { path }).catch(toast) }, label);
-  show(tab, tr("Puntos de restauración"), "reloj",
-    h("div", { className: "cabeza" }, h("h1", {}, tr("Puntos de restauración")),
-      h("p", { className: "tenue" }, tr("Antes de cada limpieza se anota dónde estaba cada archivo. Volver a un punto no borra lo que hayas creado o cambiado después.")),
-      heldFiles > 0 && h("div", { className: "fila" }, h("span", {}, tr`En cuarentena: ${files(heldFiles)}, ${size(heldSize)}`), h("button", { className: "boton", onclick: () => empty(held, heldFiles, heldSize) }, tr("Vaciar toda la cuarentena")))),
-    h("div", { className: "cuerpo" }, list.length ? list.filter((c) => !c.auto || c.moved + c.quarantined).map((c) => {
+  pointsPage(tab, tr("Antes de cada limpieza se anota dónde estaba cada archivo. Volver a un punto no borra lo que hayas creado o cambiado después."),
+      heldFiles > 0 && h("div", { className: "fila" }, h("span", {}, tr`En cuarentena: ${files(heldFiles)}, ${size(heldSize)}`), h("button", { className: "boton", onclick: () => empty(held, heldFiles, heldSize) }, tr("Vaciar toda la cuarentena"))),
+    list.filter((c) => !c.auto || c.moved + c.quarantined).map((c) => {
       const [label, cls] = STATUS[c.status];
       const active = !["restored", "untouched"].includes(c.status);
       return h("article", { className: "punto" },
@@ -1722,8 +1768,7 @@ function points(tab, list) {
           active && h("button", { className: "boton principal", onclick: () => restore(tab, c.id) }, c.auto ? tr("Devolver") : tr("Volver atrás")),
           c.quarantine_files > 0 && [open(tr("Abrir cuarentena"), c.quarantine), h("button", { className: "boton", onclick: () => empty([c], c.quarantine_files, c.quarantine_size) }, tr("Vaciar cuarentena"))],
           c.backup_size > 0 && [open(tr("Abrir copia"), c.backup), h("button", { className: "boton", onclick: () => dropCopy(c) }, tr("Borrar copia"))]));
-    }) : h("p", { className: "vacio" }, tr("Aún no has ordenado ninguna carpeta. Abre una y pulsa «Ordenar esta carpeta»."))));
-  tab.shows = () => document.querySelector("dialog[open]") || go(tab, POINTS, "stay");
+    }), tr("Aún no has ordenado ninguna carpeta. Abre una y pulsa «Ordenar esta carpeta»."));
 }
 
 async function restore(tab, id) {

@@ -16,6 +16,7 @@ pub mod guard;
 pub mod lang;
 pub mod mark;
 pub mod plan;
+pub mod rescue;
 pub mod rules;
 pub mod scan;
 pub mod transfer;

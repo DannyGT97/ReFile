@@ -3,6 +3,8 @@
 ## 0.3.0
 
 - Format a drive, internal or external, as NTFS, exFAT or FAT32. ReFile asks you to type the name of the drive, never offers the Windows drive, and checks again that it is the same one right before starting.
+- Before formatting, ReFile can back up the whole drive to another one and check it file by file. If a single file fails, nothing is formatted. Bring it back from Restore points, in "Formatted drives".
+
 ## 0.2.1
 
 - Opening a folder with ReFile fully closed no longer adds an extra Home tab.

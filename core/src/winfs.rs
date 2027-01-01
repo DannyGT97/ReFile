@@ -21,6 +21,12 @@ use windows_sys::Win32::System::Ioctl::{
 /// `CTL_CODE(IOCTL_VOLUME_BASE, 0, METHOD_BUFFERED, FILE_ANY_ACCESS)`: windows-sys no lo exporta.
 const IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS: u32 = 0x0056_0000;
 
+/// Cambia los atributos de un archivo o carpeta (1 solo lectura, 2 oculto, 4 de sistema).
+pub fn set_attributes(path: &Path, attributes: u32) -> io::Result<()> {
+    // SAFETY: ruta terminada en cero que vive durante la llamada.
+    if unsafe { SetFileAttributesW(wide(path).as_ptr(), attributes) } == 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
+}
+
 /// La misma ruta con los nombres completos: a `C:\USUARI~1` Windows también lo llama `C:\Usuario largo`, y la
 /// papelera siempre apunta el segundo. Vale aunque lo último ya no exista.
 pub fn long_path(path: &Path) -> PathBuf {

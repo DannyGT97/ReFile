@@ -8,6 +8,7 @@ use crate::wmi::{self, Wmi};
 use crate::{Core, Shared, demo, log};
 use refile_core::checkpoint::is_ours;
 use refile_core::format::{self as rules, Drive, Keep, Order};
+use refile_core::rescue::{self, Rescue};
 use refile_core::winfs;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -95,6 +96,14 @@ fn listed() -> Result<Vec<Drive>, String> {
     }
     let file = std::env::var_os("REFILE_DISCOS").ok_or("En las pruebas no hay discos")?;
     std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).ok_or_else(|| "La lista de discos de prueba no se entiende".into())
+}
+
+/// Dónde está lo de un disco. En las pruebas, en una carpeta con su letra al lado de la lista de discos.
+fn root_of(letter: char) -> PathBuf {
+    match std::env::var_os("REFILE_DISCOS").filter(|_| demo().is_some()) {
+        Some(list) => PathBuf::from(list).with_file_name(letter.to_string()),
+        None => PathBuf::from(format!("{letter}:\\")),
+    }
 }
 
 /// Lo que no puede desaparecer aunque el disco no sea el de Windows.
@@ -276,21 +285,33 @@ pub struct View {
     refuse: Option<String>,
     choices: Vec<&'static str>,
     password: String,
+    /// Discos donde cabe una copia de lo que hay, los de otro aparato primero.
+    rooms: Vec<Room>,
     /// Algo de lo que hay dentro, para reconocerlo.
     holds: Vec<String>,
     more: usize,
 }
 
-fn view(drive: Drive, keep: &[Keep]) -> View {
+#[derive(Serialize)]
+struct Room { letter: char, label: String, free: u64, same_device: bool }
+
+fn rooms(drive: &Drive, all: &[Drive]) -> Vec<Room> {
+    let mut v: Vec<Room> = all.iter().filter(|d| d.letter != drive.letter && [2, 3].contains(&d.kind) && !d.read_only && !d.filesystem.is_empty() && d.total.saturating_sub(d.used) >= drive.used + rescue::MARGIN)
+        .filter_map(|d| Some(Room { letter: d.letter?, label: d.label.clone(), free: d.total - d.used, same_device: d.disks.iter().any(|n| drive.disks.contains(n)) })).collect();
+    v.sort_by_key(|r| (r.same_device, std::cmp::Reverse(r.free)));
+    v
+}
+
+fn view(drive: Drive, all: &[Drive], keep: &[Keep]) -> View {
     let refuse = rules::refuse(&drive, keep);
     let mut names = vec![];
     if let (None, Some(l)) = (&refuse, drive.letter) {
-        names = std::fs::read_dir(format!("{l}:\\")).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| !["$recycle.bin", "system volume information"].contains(&n.to_lowercase().as_str())).collect();
+        names = std::fs::read_dir(root_of(l)).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| !["$recycle.bin", "system volume information"].contains(&n.to_lowercase().as_str())).collect();
         names.sort_by_key(|n| winfs::sort_key(n));
     }
     let more = names.len().saturating_sub(6);
     names.truncate(6);
-    View { external: drive.external(), choices: drive.choices(), password: drive.password(), refuse, holds: names, more, drive }
+    View { rooms: rooms(&drive, all), external: drive.external(), choices: drive.choices(), password: drive.password(), refuse, holds: names, more, drive }
 }
 
 #[tauri::command]
@@ -298,35 +319,60 @@ pub async fn format_drives(core: Shared<'_>) -> Result<Vec<View>, String> {
     let core = core.inner().clone();
     crate::quick(move || {
         let keep = keep(Some(&core));
-        Ok(listed()?.into_iter().map(|d| view(d, &keep)).collect())
+        let all = listed()?;
+        Ok(all.iter().map(|d| view(d.clone(), &all, &keep)).collect())
     }).await
 }
 
 #[derive(Clone, Serialize)]
 struct Step { letter: char, percent: u32 }
 
+/// Lo que se enseñó puede tener ya un rato: se vuelve a mirar todo antes de copiar y antes de formatear.
+fn vetted(core: &Core, drive: &Drive, typed: &str) -> Result<Drive, String> {
+    let now = listed()?.into_iter().find(|d| d.letter == drive.letter && d.letter.is_some()).ok_or("Ese disco ya no está")?;
+    if !rules::same(drive, &now) {
+        return Err(explain(CHANGED));
+    }
+    if let Some(why) = rules::refuse(&now, &keep(Some(core))) {
+        return Err(why);
+    }
+    if typed.trim() != now.password() {
+        return Err("Lo que has escrito no es el nombre del disco".into());
+    }
+    Ok(now)
+}
+
+/// Copia el disco entero en otro. Devuelve dónde está la copia, que `format_drive` vuelve a comprobar.
 #[tauri::command]
-pub async fn format_drive(app: AppHandle, core: Shared<'_>, drive: Drive, filesystem: String, label: String, full: bool, typed: String) -> Result<(), String> {
+pub async fn rescue_drive(app: AppHandle, core: Shared<'_>, drive: Drive, to: char, typed: String) -> Result<PathBuf, String> {
+    crate::heavy(app, core.inner().clone(), move |core, job| {
+        let now = vetted(core, &drive, &typed)?;
+        let room = rooms(&now, &listed()?).into_iter().find(|r| r.letter == to).ok_or("No cabe en ese disco")?;
+        let from = root_of(now.letter.unwrap_or_default());
+        Ok(rescue::make(&now, &from, &root_of(to), room.free, job)?.dir)
+    }).await
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn format_drive(app: AppHandle, core: Shared<'_>, drive: Drive, filesystem: String, label: String, full: bool, typed: String, copy: Option<PathBuf>) -> Result<(), String> {
     static RUNNING: AtomicBool = AtomicBool::new(false);
     let core = core.inner().clone();
     crate::quick(move || {
         let label = rules::label(&label, &filesystem)?;
-        // Lo que se enseñó puede tener ya un rato: se vuelve a mirar.
-        let now = listed()?.into_iter().find(|d| d.letter == drive.letter && d.letter.is_some()).ok_or("Ese disco ya no está")?;
-        if !rules::same(&drive, &now) {
-            return Err(explain(CHANGED));
-        }
-        if let Some(why) = rules::refuse(&now, &keep(Some(&core))) {
-            return Err(why);
-        }
-        if typed.trim() != now.password() {
-            return Err("Lo que has escrito no es el nombre del disco".into());
-        }
+        let now = vetted(&core, &drive, &typed)?;
+        let letter = now.letter.unwrap_or_default();
         drop(core.busy.try_lock().ok_or("Ya hay una operación en marcha")?);
+        if let Some(dir) = copy {
+            let never = AtomicBool::new(false);
+            // No se fía de que la copia se hiciera: comprueba que está entera y que el disco sigue igual.
+            if !rescue::load(&dir)?.current(&root_of(letter), &refile_core::Job { progress: &|_, _, _| {}, cancel: &never }) {
+                return Err("El disco ha cambiado desde que se copió, así que no se ha formateado. Empieza de nuevo".into());
+            }
+        }
         if RUNNING.swap(true, SeqCst) {
             return Err("Ya se está formateando un disco".into());
         }
-        let letter = now.letter.unwrap_or_default();
         let order = Order { drive: now, filesystem, label, full };
         // Nada nuestro puede estar usándolo: Windows se negaría.
         core.usage.lock().retain(|m| winfs::drive_letter(&m.usage.root) != Some(letter));
@@ -342,6 +388,26 @@ pub async fn format_drive(app: AppHandle, core: Shared<'_>, drive: Drive, filesy
         }
         done
     }).await
+}
+
+/// Copias de discos formateados que hay ahora mismo a mano.
+#[tauri::command]
+pub async fn rescues() -> Result<Vec<Rescue>, String> {
+    crate::quick(|| {
+        let places: Vec<PathBuf> = if demo().is_some() { listed().unwrap_or_default().into_iter().filter_map(|d| d.letter).map(root_of).collect() } else { winfs::volumes().into_iter().filter(|v| !v.remote).map(|v| root_of(v.letter)).collect() };
+        Ok(rescue::list(&places))
+    }).await
+}
+
+#[tauri::command]
+pub async fn rescue_back(app: AppHandle, core: Shared<'_>, dir: PathBuf, to: char) -> Result<refile_core::transfer::TransferReport, String> {
+    crate::heavy(app, core.inner().clone(), move |_, job| rescue::load(&dir)?.give_back(&root_of(to), &crate::shell::recycle, job)).await
+}
+
+/// La copia, a la papelera.
+#[tauri::command]
+pub async fn rescue_drop(app: AppHandle, core: Shared<'_>, dir: PathBuf) -> Result<(), String> {
+    crate::heavy(app, core.inner().clone(), move |_, _| crate::shell::recycle(&[rescue::load(&dir)?.dir])).await
 }
 
 /// En las pruebas se ve todo menos lo de verdad.
