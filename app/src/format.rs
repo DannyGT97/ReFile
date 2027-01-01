@@ -130,6 +130,9 @@ const CHANGED: u32 = 0x5001;
 const REFUSED: u32 = 0x5002;
 const BROKEN: u32 = 0x5003;
 const UNSURE: u32 = 0x5004;
+const IN_USE: u32 = 0x5005;
+/// La interfaz lo reconoce y pregunta si seguir de todas formas.
+const ASK: &str = "#enuso";
 
 fn explain(code: u32) -> String {
     match code {
@@ -137,6 +140,7 @@ fn explain(code: u32) -> String {
         REFUSED => "Ese disco no se puede formatear. No se ha tocado".into(),
         BROKEN => "No se ha podido hablar con Windows. El disco no se ha tocado".into(),
         UNSURE => "Windows ha terminado, pero el disco no ha quedado como se pidió. Míralo antes de usarlo".into(),
+        IN_USE => ASK.into(),
         1 => "Windows no puede formatear este disco".into(),
         40001 => "Windows no ha dado permiso para formatearlo".into(),
         42010 => "Windows necesita este disco y no deja formatearlo".into(),
@@ -184,6 +188,29 @@ impl Drop for Shared32 {
     }
 }
 
+/// ¿Lo está usando algo? Windows no lo mira: formatea aunque haya archivos abiertos, y quien los tuviera los pierde.
+/// Solo se puede bloquear un disco que nadie usa; en cuanto se sabe, se suelta.
+fn in_use(volume: &str) -> bool {
+    use windows::Win32::Storage::FileSystem::*;
+    use windows::Win32::System::IO::DeviceIoControl;
+    use windows::Win32::System::Ioctl::{FSCTL_LOCK_VOLUME, FSCTL_UNLOCK_VOLUME};
+    let path = HSTRING::from(volume.trim_end_matches('\\'));
+    (0..12).all(|n| {
+        // El antivirus o el buscador de Windows lo sueltan enseguida: se insiste unos segundos.
+        std::thread::sleep(Duration::from_millis(if n == 0 { 0 } else { 300 }));
+        // SAFETY: el descriptor se cierra siempre; las dos órdenes no llevan datos.
+        unsafe {
+            let Ok(h) = CreateFileW(&path, GENERIC_READ.0 | GENERIC_WRITE.0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None) else { return true };
+            let locked = DeviceIoControl(h, FSCTL_LOCK_VOLUME, None, 0, None, 0, None, None).is_ok();
+            if locked {
+                let _ = DeviceIoControl(h, FSCTL_UNLOCK_VOLUME, None, 0, None, 0, None, None);
+            }
+            let _ = CloseHandle(h);
+            !locked
+        }
+    })
+}
+
 /// Formatea lo que dice el encargo, si sigue siendo lo que era. Necesita permiso de administrador.
 pub fn carry_out(order: &Order, progress: impl Fn(u32) + Send + 'static) -> Result<(), u32> {
     let find = |d: &Order| drives().ok()?.into_iter().find(|x| x.letter == d.drive.letter);
@@ -194,17 +221,28 @@ pub fn carry_out(order: &Order, progress: impl Fn(u32) + Send + 'static) -> Resu
     let now = find(order);
     let (fs, label) = rules::approve(order, now.as_ref(), &keep(None)).map_err(|no| match no { rules::No::Changed => CHANGED, rules::No::Refused => REFUSED })?;
     let now = now.ok_or(CHANGED)?;
+    if !order.force && in_use(&now.volume) {
+        return Err(IN_USE);
+    }
     let (volume, full, want) = (now.volume.clone(), order.full, label.clone());
     let code = wmi::aside(move |w| {
         // Por su nombre interno y no por la letra, que podría haber pasado a otro disco.
         let Some(target) = w.query("SELECT * FROM MSFT_Volume")?.into_iter().find(|v| v.text("Path").is_some_and(|p| p.eq_ignore_ascii_case(&volume))) else { return Ok(CHANGED) };
-        // Sin `Force`: si otro programa lo está usando, que Windows se niegue.
-        let out = w.call("MSFT_Volume", &target, "Format", &[("FileSystem", VARIANT::from(fs)), ("FileSystemLabel", VARIANT::from(want.as_str())), ("Full", VARIANT::from(full)), ("RunAsJob", VARIANT::from(true))])?;
+        let mut args = vec![("FileSystem", VARIANT::from(fs)), ("Full", VARIANT::from(full)), ("RunAsJob", VARIANT::from(true))];
+        if !want.is_empty() {
+            args.push(("FileSystemLabel", VARIANT::from(want.as_str())));
+        }
+        let out = w.call("MSFT_Volume", &target, "Format", &args)?;
+        trace(&format!("ReturnValue={:?} CreatedStorageJob={:?} ExtendedStatus={:?}", out.number("ReturnValue"), out.text("CreatedStorageJob"), out.text("ExtendedStatus")));
         let code = out.number("ReturnValue").unwrap_or(BROKEN as u64) as u32;
         let Some(job) = out.text("CreatedStorageJob").filter(|_| code == 4096) else { return Ok(code) };
         loop {
             // Al acabar, Windows puede quitar la tarea de la lista.
-            let Ok(j) = w.get(&job) else { return Ok(0) };
+            let j = match w.get(&job) {
+                Ok(j) => j,
+                Err(e) => { trace(&format!("sin tarea: {:#x}", e.code().0)); return Ok(0) }
+            };
+            trace(&format!("JobState={:?} PercentComplete={:?} ErrorCode={:?} ErrorDescription={:?} JobStatus={:?}", j.number("JobState"), j.number("PercentComplete"), j.number("ErrorCode"), j.text("ErrorDescription"), j.text("JobStatus")));
             progress(j.number("PercentComplete").unwrap_or(0) as u32);
             match j.number("JobState") {
                 Some(7) => return Ok(0),
@@ -212,7 +250,7 @@ pub fn carry_out(order: &Order, progress: impl Fn(u32) + Send + 'static) -> Resu
                 _ => std::thread::sleep(Duration::from_millis(300)),
             }
         }
-    }).map_err(|_| BROKEN)?;
+    }).map_err(|e| { trace(&e); BROKEN })?;
     if code != 0 {
         return Err(code);
     }
@@ -241,6 +279,13 @@ pub fn by_command(args: &[String]) -> Option<i32> {
     let code = carry_out(&order, tell).err().unwrap_or(0);
     drop(shared);
     Some(code as i32)
+}
+
+/// Lo que contesta Windows, para las pruebas de GitHub.
+fn trace(text: &str) {
+    if std::env::var_os("GITHUB_ACTIONS").is_some() {
+        println!("      Windows: {text}");
+    }
 }
 
 fn hex(b: &[u8]) -> String {
@@ -355,7 +400,7 @@ pub async fn rescue_drive(app: AppHandle, core: Shared<'_>, drive: Drive, to: ch
 
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub async fn format_drive(app: AppHandle, core: Shared<'_>, drive: Drive, filesystem: String, label: String, full: bool, typed: String, copy: Option<PathBuf>) -> Result<(), String> {
+pub async fn format_drive(app: AppHandle, core: Shared<'_>, drive: Drive, filesystem: String, label: String, full: bool, typed: String, copy: Option<PathBuf>, force: bool) -> Result<(), String> {
     static RUNNING: AtomicBool = AtomicBool::new(false);
     let core = core.inner().clone();
     crate::quick(move || {
@@ -373,13 +418,13 @@ pub async fn format_drive(app: AppHandle, core: Shared<'_>, drive: Drive, filesy
         if RUNNING.swap(true, SeqCst) {
             return Err("Ya se está formateando un disco".into());
         }
-        let order = Order { drive: now, filesystem, label, full };
+        let order = Order { drive: now, filesystem, label, full, force };
         // Nada nuestro puede estar usándolo: Windows se negaría.
         core.usage.lock().retain(|m| winfs::drive_letter(&m.usage.root) != Some(letter));
         core.shelf.close(letter);
         log::note(&format!("Formatear {letter}: ({}, {})", order.filesystem, if full { "completo" } else { "rápido" }));
         let tell = |percent: u32| { let _ = app.emit("formato", Step { letter, percent }); };
-        let done = if demo().is_some() { pretend(tell) } else { std::env::current_exe().map_err(|e| e.to_string()).and_then(|exe| launch(&exe, &order, tell)) };
+        let done = if demo().is_some() { pretend(tell, root_of(letter).with_extension("enuso").exists() && !force) } else { std::env::current_exe().map_err(|e| e.to_string()).and_then(|exe| launch(&exe, &order, tell)) };
         RUNNING.store(false, SeqCst);
         match &done {
             // Deshacer algo que estaba ahí ya no tiene sentido.
@@ -411,7 +456,10 @@ pub async fn rescue_drop(app: AppHandle, core: Shared<'_>, dir: PathBuf) -> Resu
 }
 
 /// En las pruebas se ve todo menos lo de verdad.
-fn pretend(tell: impl Fn(u32)) -> Result<(), String> {
+fn pretend(tell: impl Fn(u32), busy: bool) -> Result<(), String> {
+    if busy {
+        return Err(explain(IN_USE));
+    }
     for n in (0..=100).step_by(20) {
         tell(n);
         std::thread::sleep(Duration::from_millis(450));
@@ -438,7 +486,7 @@ mod tests {
 
     #[test]
     fn el_encargo_llega_entero() {
-        let order = Order { drive: Drive { letter: Some('F'), label: "año \"raro\" \\".into(), ..Default::default() }, filesystem: "exFAT".into(), label: "Ñu".into(), full: true };
+        let order = Order { drive: Drive { letter: Some('F'), label: "año \"raro\" \\".into(), ..Default::default() }, filesystem: "exFAT".into(), label: "Ñu".into(), full: true, force: false };
         let back: Order = serde_json::from_slice(&unhex(&hex(&serde_json::to_vec(&order).unwrap())).unwrap()).unwrap();
         assert_eq!((back.drive.label, back.label, back.full), (order.drive.label, order.label, true));
         assert!(unhex("abc").is_none() && unhex("zz").is_none() && unhex("añ").is_none());
@@ -461,11 +509,12 @@ mod tests {
         println!("{d:?}");
         assert!(d.model.contains("Virtual") && d.total < 4 << 30, "no es el disco virtual de la prueba");
         assert_eq!(rules::refuse(&d, &keep(None)), None);
-        let order = Order { drive: d.clone(), filesystem: fs.clone(), label: label.clone(), full };
+        let order = Order { drive: d.clone(), filesystem: fs.clone(), label: label.clone(), full, force: false };
         if std::env::var_os("EN_USO").is_some() {
             let done = carry_out(&order, |_| {});
             println!("en uso: {done:?}");
-            assert!(done.is_err() && find().serial == d.serial, "con un archivo abierto no se formatea");
+            assert_eq!(done, Err(IN_USE));
+            assert_eq!(find().serial, d.serial, "con un archivo abierto no se toca");
             return;
         }
         // Con cualquier dato cambiado no lo toca.

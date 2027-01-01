@@ -676,13 +676,19 @@ function formatView(tab, all) {
   }
   async function start() {
     if (act.disabled) return;
-    const { drive } = it, root = `${drive.letter}:`, asked = { drive, filesystem: fs.value, label: name.value, full: !!how.value, typed: typed.value, copy: null }, to = copy.value;
-    formatting = { name: named(it), letter: drive.letter, percent: 0 };
+    const { drive } = it, root = `${drive.letter}:`, here = named(it), asked = { drive, filesystem: fs.value, label: name.value, full: !!how.value, typed: typed.value, copy: null }, to = copy.value;
+    formatting = { name: here, letter: drive.letter, percent: 0 };
     step();
     for (const p of panes()) if (p.loc?.path?.toUpperCase().startsWith(root)) await go(p, HOME, "stay");
     try {
       if (to) asked.copy = await busy(tr("Copiando el disco"), true, "rescue_drive", { drive, to, typed: asked.typed });
-      await invoke("format_drive", asked);
+      asked.force = false;
+      await invoke("format_drive", asked).catch(async (e) => {
+        if (e !== "#enuso") throw e;
+        const go_ = await ask(tr`Hay algo usando ${here}`, [h("p", {}, tr("Puede ser un programa, una carpeta abierta en otra ventana o el buscador de Windows. Lo mejor es cerrarlo y volver a probar.")), h("p", {}, tr("Si sigues, lo que esté abierto dejará de funcionar y lo que no se haya guardado se pierde."))], tr("Formatear igualmente"));
+        if (!go_) throw tr("No se ha formateado: el disco está en uso");
+        return invoke("format_drive", { ...asked, force: true });
+      });
       formatting = null;
       toast(tr`${root} está formateado y listo para usar`);
       await sidebar();

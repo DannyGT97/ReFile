@@ -123,6 +123,8 @@ pub struct Order {
     pub label: String,
     /// Revisa toda la superficie. Tarda mucho; el rápido solo borra el índice.
     pub full: bool,
+    /// El usuario sabe que hay algo usando el disco y quiere seguir.
+    pub force: bool,
 }
 
 /// ¿Es el mismo disco, y está como cuando se confirmó?
@@ -184,7 +186,7 @@ mod tests {
 
     #[test]
     fn la_ultima_puerta() {
-        let order = |drive: Drive, fs: &str, label: &str| Order { drive, filesystem: fs.into(), label: label.into(), full: false };
+        let order = |drive: Drive, fs: &str, label: &str| Order { drive, filesystem: fs.into(), label: label.into(), full: false, force: false };
         assert_eq!(approve(&order(usb(), "exFAT", "NUEVO"), Some(&usb()), &[]), Ok(("exFAT", "NUEVO".into())));
         assert_eq!(approve(&order(usb(), "exFAT", ""), None, &[]), Err(No::Changed), "ya no está");
         assert_eq!(approve(&order(usb(), "exFAT", ""), Some(&Drive { serial: 1, ..usb() }), &[]), Err(No::Changed), "otra tarjeta");

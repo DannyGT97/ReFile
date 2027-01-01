@@ -11,6 +11,10 @@ on:
         description: Saltarse las pruebas del motor
         type: boolean
         default: false
+      solo_formatear:
+        description: Solo el formateo real, con un disco virtual
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -45,6 +49,7 @@ jobs:
             target
           key: ${{ steps.guardado.outputs.cache-primary-key }}
       - name: Pruebas
+        if: ${{ !inputs.solo_formatear }}
         run: cargo test --workspace
       # Un disco virtual que se crea y se tira aquí. En ningún otro sitio se formatea nada.
       - name: Formatear de verdad
@@ -52,9 +57,10 @@ jobs:
         run: ./pruebas/formatear.ps1
       # Las mismas que en el PC: node pruebas/espacio.mjs
       - name: Interfaz, en el espacio de pruebas
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.solo_formatear }}
         run: node pruebas/espacio.mjs --juntas 2
   instalador:
+    if: ${{ !inputs.solo_formatear }}
     runs-on: windows-latest
     timeout-minutes: 45
     # Los ensayos a mano no cuentan como fallo: GitHub mandaría un correo por cada uno. El resultado se lee dentro.
