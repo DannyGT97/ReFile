@@ -5,6 +5,7 @@
 mod background;
 mod folders;
 mod format;
+mod glass;
 mod log;
 mod notice;
 mod select;
@@ -1004,7 +1005,6 @@ fn main() {
         })
         .on_window_event(|window, event| {
             match event {
-                tauri::WindowEvent::ThemeChanged(_) => background::theme_changed(window),
                 tauri::WindowEvent::CloseRequested { api, .. } => {
                     if window::closing(window.app_handle()) {
                         api.prevent_close();

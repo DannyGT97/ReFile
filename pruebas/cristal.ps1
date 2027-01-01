@@ -37,7 +37,7 @@ function Get-Diferencia([string]$nombre) {
 $datos = "$env:LOCALAPPDATA\ReFile-datos"; New-Item -ItemType Directory -Force $datos | Out-Null
 foreach ($tema in "dark", "light") {
     $antes = 0
-    foreach ($cuanto in 0, 40, 100) {
+    foreach ($cuanto in 0, 50, 100) {
         Get-Process refile, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
         [IO.File]::WriteAllText("$datos\ajustes.json", "{`"theme`":`"$tema`",`"glass`":$cuanto,`"stay`":false,`"updates`":false}")
         Start-Process "$env:LOCALAPPDATA\ReFile\refile.exe" -ArgumentList "C:\Windows"; Start-Sleep 7
@@ -50,6 +50,8 @@ foreach ($tema in "dark", "light") {
         # Sin gráfica, como en GitHub, Windows pinta liso aunque tenga los efectos encendidos: ahí solo vale el 0 %.
         if ($cuanto -and -not $d -and -not $q) { Write-Host "      este Windows no difumina: sin comprobar al $cuanto %"; continue }
         $ok = if ($cuanto) { $d -gt $antes -and [Math]::Abs($d - $q) -le 6 } else { $d -le 3 -and $q -le 3 }
+        # Lo negro de detrás tiene que seguir siendo negro: el acrílico de Windows lo subía a gris.
+        if ($tema -eq 'dark' -and [int]($colores -split ',')[0] -gt 20) { Write-Host '      el negro sube a gris'; $ok = $false }
         Write-Host "$(if ($ok) { 'ok   ' } else { 'MAL  ' }) transparencia al $cuanto % en $tema"; $antes = $d
     }
 }

@@ -1,8 +1,10 @@
 /* Estilo Windows 11 al modo de RustyFiles: lo de detrás se intuye, un panel y casi nada de color.
-   `--velo` es cuánto lo tapa el color de la ventana; lo pone app.js según el ajuste de transparencia. */
+   `--velo` es cuánto lo tapa el color de la ventana. `--cristal`, de 0 a 1, lo pone app.js según el ajuste; ni al
+   máximo se destapa del todo, para que el texto se lea con cualquier cosa detrás. */
 :root {
   color-scheme: light dark;
-  --velo: 60%;
+  --cristal: .5;
+  --velo: calc(100% - var(--cristal) * 45%);
   --fondo: rgb(243 243 246 / var(--velo));
   --brillo: linear-gradient(rgb(255 255 255 / .95), rgb(255 255 255 / .6));
   --filo: rgb(255 255 255 / .9);
@@ -25,6 +27,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
+    --velo: calc(100% - var(--cristal) * 60%);
     --fondo: rgb(8 8 9 / var(--velo));
     --brillo: linear-gradient(rgb(255 255 255 / .15), rgb(255 255 255 / .05));
     --filo: rgb(255 255 255 / .2);

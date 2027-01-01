@@ -319,18 +319,16 @@ impl Drop for Disc {
     }
 }
 
-/// Lo que se le contesta a Windows por la ventana: que no abra el Explorador al montar una imagen (ya la enseña
-/// ReFile) y que la pinte siempre como activa, o el fondo translúcido se volvería liso al pasar a otro programa.
-pub fn answer_windows(window: isize) {
+/// Con nuestra ventana delante, evita que Windows abra el Explorador al montar una imagen: ya la enseña ReFile.
+pub fn hush_autoplay(window: isize) {
     use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
     use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
-    use windows::Win32::UI::WindowsAndMessaging::{RegisterWindowMessageW, WM_NCACTIVATE};
+    use windows::Win32::UI::WindowsAndMessaging::RegisterWindowMessageW;
     unsafe extern "system" fn hook(h: HWND, msg: u32, w: WPARAM, l: LPARAM, _: usize, ask: usize) -> LRESULT {
         if msg == ask as u32 {
             return LRESULT(1); // «no, gracias»
         }
-        let w = if msg == WM_NCACTIVATE { WPARAM(1) } else { w };
-        // SAFETY: se pasa lo que ha llegado; en ese mensaje, `w` solo dice cómo pintar el borde.
+        // SAFETY: se pasa tal cual lo que ha llegado.
         unsafe { DefSubclassProc(h, msg, w, l) }
     }
     // SAFETY: ventana de este proceso y desde su propio hilo; el gancho no guarda punteros.
@@ -421,17 +419,6 @@ pub fn hide(window: isize) {
     use windows::Win32::UI::WindowsAndMessaging::*;
     // SAFETY: ventana de este proceso.
     let _ = unsafe { ShowWindow(HWND(window as _), SW_HIDE) };
-}
-
-/// Rehace el fondo translúcido, o lo quita si no va a verse. Al cambiar de tema, Windows deja puesto el del tema anterior y los
-/// colores de la página quedan encima del que no es.
-pub fn refresh_backdrop(window: isize, seen: bool) {
-    use windows::Win32::Graphics::Dwm::{DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW, DWMWA_SYSTEMBACKDROP_TYPE, DwmSetWindowAttribute};
-    // El acrílico deja ver lo que hay detrás; Mica, solo el color del escritorio.
-    for kind in [Some(DWMSBT_NONE), seen.then_some(DWMSBT_TRANSIENTWINDOW)].into_iter().flatten() {
-        // SAFETY: ventana de este proceso; el valor vive durante la llamada y se pasa con su tamaño.
-        let _ = unsafe { DwmSetWindowAttribute(HWND(window as _), DWMWA_SYSTEMBACKDROP_TYPE, (&raw const kind).cast(), size_of_val(&kind) as u32) };
-    }
 }
 
 /// ¿Está Windows en castellano, catalán, gallego o euskera?

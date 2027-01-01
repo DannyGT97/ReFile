@@ -2003,7 +2003,7 @@ function generalSettings(tab, now, reload) {
 
 /** Cuánto tapa el color de la ventana lo que Windows enseña detrás. */
 /** `seen`: si Windows tiene encendidos sus efectos; sin ellos no hay nada que dejar ver. */
-const paintGlass = (v, seen = true) => document.documentElement.style.setProperty("--velo", `${100 - (seen ? v : 0)}%`);
+const paintGlass = (v, seen = true) => document.documentElement.style.setProperty("--cristal", seen ? v / 100 : 0);
 
 function lookSettings(_tab, now, reload) {
   const said_ = h("output", { className: "cuanto", htmlFor: "cristal" }), tell = (v) => { said_.textContent = +v ? tr`${num(+v)} %` : tr("Ninguna"); };
