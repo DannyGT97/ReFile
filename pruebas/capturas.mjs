@@ -20,7 +20,6 @@ const tidy = `(() => {
   [...document.querySelectorAll("#discos button")].forEach((b, i) => { if (i > 1) return b.remove(); b.querySelector("span").textContent = ["Windows (C:)", "Data (D:)"][i]; b.querySelector("progress").value = b.querySelector("progress").max * [.62, .35][i]; });
   [...document.querySelectorAll(".mando select")].forEach((e) => [...e.options].forEach((o, i) => { const ours = ["Backup (Q:), 687.4 GB free", "Data (D:), 412.8 GB free"][i]; ours ? (o.textContent = ours) : o.remove(); }));
   for (const m of document.querySelectorAll(".migas")) { const k = [...m.children], from = k.findIndex((e) => e.innerText?.trim() === "Downloads"); if (from > 1) k.slice(1, from - 1).forEach((e) => e.remove()); }
-  for (const e of document.querySelectorAll(".punto .ruta.tenue")) e.remove(); // la carpeta de la copia lleva nombre en castellano
   document.getElementById("brindis").hidden = true; document.activeElement?.blur?.();
   return document.body.innerText + [...document.querySelectorAll(".vista:not([hidden]) input")].map((e) => e.value).join(" "); })()`;
 const ES = /[áéíóúñ¿¡]|\b(?:carpeta|archivos?|disco|copia)\b/i;

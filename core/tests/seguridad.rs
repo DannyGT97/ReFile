@@ -430,7 +430,7 @@ fn cada_carpeta_usa_sus_reglas() {
 #[test]
 fn las_carpetas_con_el_nombre_antiguo_no_se_tocan() {
     let l = lab(&[]);
-    for n in ["Ordena-copias", ".ordena-cuarentena", "ReFile-copias", ".refile-cuarentena"] {
+    for n in ["Ordena-copias", ".ordena-cuarentena", "ReFile-backups", "ReFile-copias", ".refile-cuarentena"] {
         let d = l.root.join(n).join("20260101-000000-000");
         fs::create_dir_all(&d).unwrap();
         fs::write(d.join("foto.png"), "x").unwrap();

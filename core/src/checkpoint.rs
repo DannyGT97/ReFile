@@ -4,6 +4,7 @@
 //! `registro.jsonl` (lo que va ocurriendo). Si el programa muere a medias, el plan y la
 //! identidad NTFS de cada archivo bastan para encontrarlo todo.
 
+use crate::lang::pick;
 use crate::plan::{Kind, Op, Plan};
 use crate::winfs::{self, explain, identity, move_no_replace, occupied};
 use crate::{Job, guard, transfer};
@@ -16,14 +17,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-pub const BACKUP_DIR: &str = "ReFile-copias";
+/// Las copias van con nombre en el idioma del programa. Las del otro idioma siguen valiendo.
+pub const BACKUP_DIRS: [&str; 2] = ["ReFile-copias", "ReFile-backups"];
 pub const QUARANTINE_DIR: &str = ".refile-cuarentena";
 /// Como se llamaban antes las dos anteriores: lo que ya esté guardado ahí sigue valiendo.
 const OLD_NAMES: [&str; 2] = ["Ordena-copias", ".ordena-cuarentena"];
 
 /// ¿Es una carpeta donde guardamos copias o cuarentena?
 pub fn is_ours(name: &std::ffi::OsStr) -> bool {
-    [BACKUP_DIR, QUARANTINE_DIR].iter().chain(&OLD_NAMES).any(|n| name.eq_ignore_ascii_case(n))
+    BACKUP_DIRS.iter().chain(&[QUARANTINE_DIR]).chain(&OLD_NAMES).any(|n| name.eq_ignore_ascii_case(n))
 }
 /// Espacio que se deja libre en el disco de la copia.
 const MARGIN: u64 = 512 << 20;
@@ -321,7 +323,7 @@ impl Store {
         };
         let cp = Checkpoint {
             version: 1, auto, created_ms, root: plan.root.clone(), quarantine: self.quarantine_for(&plan.root, &id),
-            backup: backup.map(|b| b.join(BACKUP_DIR).join(&id).join("archivos")), ops, id: id.clone(),
+            backup: backup.map(|b| b.join(pick(BACKUP_DIRS[0], BACKUP_DIRS[1])).join(&id).join(pick("archivos", "files"))), ops, id: id.clone(),
         };
         let json = serde_json::to_vec_pretty(&cp).map_err(|e| e.to_string())?;
         write_durable(&self.folder(&id).join("plan.json"), &json).map_err(io_err("No se puede guardar el punto de restauración"))?;
@@ -459,7 +461,7 @@ impl Store {
         let name = |p: Option<&Path>| p.and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let ours = match what {
             Kept::Quarantine => [QUARANTINE_DIR, OLD_NAMES[1]].iter().any(|n| dir == self.quarantine_named(n, &cp.root, id)),
-            Kept::Backup => [BACKUP_DIR, OLD_NAMES[0]].contains(&name(dir.parent()).as_ref()),
+            Kept::Backup => BACKUP_DIRS.iter().chain(&OLD_NAMES[..1]).any(|n| *n == name(dir.parent())),
         };
         if !ours || name(Some(&dir)) != id || std::fs::symlink_metadata(&dir).is_ok_and(|m| m.is_symlink()) {
             return Err("La carpeta de este punto no es la que creó ReFile: no se toca".into());

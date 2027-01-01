@@ -4,7 +4,7 @@
 //! aquí el original va a desaparecer, así que se copia todo y se relee archivo por archivo. Si uno solo falla no
 //! hay copia, y sin copia no se formatea.
 
-use crate::checkpoint::{BACKUP_DIR, CopyError, copy_file, write_durable};
+use crate::checkpoint::{BACKUP_DIRS, CopyError, copy_file, write_durable};
 use crate::format::Drive;
 use crate::transfer::{Clash, TransferReport, parallel, transfer, workers};
 use crate::winfs::{self, explain, identity};
@@ -16,9 +16,18 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-const NOTE: &str = "copia.json";
-const DATA: &str = "datos";
-const PREFIX: &str = "formateo-";
+/// Cómo se llama todo en el disco, según el idioma en que se hizo la copia.
+struct Names { place: &'static str, prefix: &'static str, note: &'static str, data: &'static str }
+static NAMES: [Names; 2] = [
+    Names { place: BACKUP_DIRS[0], prefix: "formateo-", note: "copia.json", data: "datos" },
+    Names { place: BACKUP_DIRS[1], prefix: "format-", note: "backup.json", data: "files" },
+];
+
+/// Los nombres de una copia por su carpeta. Nada si no es de las que hace `make`.
+fn names_of(dir: &Path) -> Option<&'static Names> {
+    let (name, place) = (dir.file_name()?.to_str()?, dir.parent()?.file_name()?);
+    NAMES.iter().find(|n| place.eq_ignore_ascii_case(n.place) && name.starts_with(n.prefix))
+}
 /// Sitio que se deja libre en el disco de la copia.
 pub const MARGIN: u64 = 512 << 20;
 
@@ -82,11 +91,15 @@ fn walk(root: &Path, job: &Job) -> Result<(Vec<Found>, Vec<Found>, String), Stri
 }
 
 fn save(r: &Rescue) -> Result<(), String> {
-    write_durable(&r.dir.join(NOTE), &serde_json::to_vec_pretty(r).map_err(|e| e.to_string())?).map_err(|e| explain(&e))
+    write_durable(&r.dir.join(r.names().note), &serde_json::to_vec_pretty(r).map_err(|e| e.to_string())?).map_err(|e| explain(&e))
 }
 
 /// Copia `root` en `place`, que es la raíz de otro disco. `free` es lo que queda libre allí.
 pub fn make(drive: &Drive, root: &Path, place: &Path, free: u64, job: &Job) -> Result<Rescue, String> {
+    make_as(&NAMES[usize::from(crate::lang::english())], drive, root, place, free, job)
+}
+
+fn make_as(names: &Names, drive: &Drive, root: &Path, place: &Path, free: u64, job: &Job) -> Result<Rescue, String> {
     (job.progress)("Mirando el disco", 0, 0);
     let (dirs, files, print) = walk(root, job)?;
     let bytes: u64 = files.iter().map(|f| f.size).sum();
@@ -94,15 +107,15 @@ pub fn make(drive: &Drive, root: &Path, place: &Path, free: u64, job: &Job) -> R
         return Err("No cabe en ese disco".into());
     }
     let now = chrono::Local::now();
-    let parent = place.join(BACKUP_DIR);
+    let parent = place.join(names.place);
     fs::create_dir_all(&parent).map_err(|e| explain(&e))?;
-    let dir = (0..100).map(|n| parent.join(format!("{PREFIX}{}{}", now.format("%Y%m%d-%H%M%S"), if n == 0 { String::new() } else { format!("-{n}") })))
+    let dir = (0..100).map(|n| parent.join(format!("{}{}{}", names.prefix, now.format("%Y%m%d-%H%M%S"), if n == 0 { String::new() } else { format!("-{n}") })))
         .find(|d| fs::create_dir(d).is_ok()).ok_or("No se puede crear la carpeta de la copia")?;
     let id = dir.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let mut r = Rescue { id, created_ms: now.timestamp_millis(), drive: drive.clone(), files: files.len() as u64, bytes, print, done: false, dir };
     // Se apunta antes de copiar: si se corta, se ve que está a medias y se puede quitar.
     save(&r)?;
-    let data = r.dir.join(DATA);
+    let data = r.data();
     fs::create_dir(&data).map_err(|e| explain(&e))?;
     for d in &dirs {
         fs::create_dir(data.join(&d.rel)).map_err(|e| explain(&e))?;
@@ -144,8 +157,12 @@ pub fn make(drive: &Drive, root: &Path, place: &Path, free: u64, job: &Job) -> R
 }
 
 impl Rescue {
+    fn names(&self) -> &'static Names {
+        names_of(&self.dir).unwrap_or(&NAMES[0])
+    }
+
     pub fn data(&self) -> PathBuf {
-        self.dir.join(DATA)
+        self.dir.join(self.names().data)
     }
 
     /// ¿Sigue el disco como cuando se copió? Hay que mirarlo justo antes de formatear.
@@ -166,19 +183,18 @@ impl Rescue {
 /// Una copia por su carpeta. Solo vale si es una de las que hace `make`.
 pub fn load(dir: &Path) -> Result<Rescue, String> {
     let no = || "Esa copia ya no está".to_string();
-    let name = dir.file_name().and_then(|n| n.to_str()).filter(|n| n.starts_with(PREFIX)).ok_or_else(no)?;
-    let ours = dir.parent().and_then(|p| p.file_name()).is_some_and(|n| n.eq_ignore_ascii_case(BACKUP_DIR));
-    if !ours || !identity(dir).is_ok_and(|i| i.is_dir() && i.attributes & 0x400 == 0) {
+    let names = names_of(dir).ok_or_else(no)?;
+    if !identity(dir).is_ok_and(|i| i.is_dir() && i.attributes & 0x400 == 0) {
         return Err(no());
     }
-    let mut r: Rescue = serde_json::from_slice(&fs::read(dir.join(NOTE)).map_err(|_| no())?).map_err(|_| no())?;
-    (r.id, r.dir) = (name.into(), dir.into());
+    let mut r: Rescue = serde_json::from_slice(&fs::read(dir.join(names.note)).map_err(|_| no())?).map_err(|_| no())?;
+    (r.id, r.dir) = (dir.file_name().unwrap_or_default().to_string_lossy().into(), dir.into());
     Ok(r)
 }
 
 /// Las copias que hay en esos discos, la más reciente primero.
 pub fn list(places: &[PathBuf]) -> Vec<Rescue> {
-    let mut all: Vec<Rescue> = places.iter().filter_map(|p| fs::read_dir(p.join(BACKUP_DIR)).ok()).flatten().flatten().filter_map(|e| load(&e.path()).ok()).collect();
+    let mut all: Vec<Rescue> = places.iter().flat_map(|p| NAMES.iter().map(|n| p.join(n.place))).filter_map(|p| fs::read_dir(p).ok()).flatten().flatten().filter_map(|e| load(&e.path()).ok()).collect();
     all.sort_by_key(|r| std::cmp::Reverse(r.created_ms));
     all
 }
@@ -228,6 +244,32 @@ mod tests {
     }
 
     #[test]
+    fn en_los_dos_idiomas_a_la_vez() {
+        let t = tempfile::tempdir().unwrap();
+        let (disk, other) = (t.path().join("disco"), t.path().join("otro"));
+        for d in [&disk, &other] {
+            fs::create_dir(d).unwrap();
+        }
+        fs::write(disk.join("a.txt"), "a").unwrap();
+        let cancel = AtomicBool::new(false);
+        for (names, place, prefix) in [(&NAMES[0], "ReFile-copias", "formateo-"), (&NAMES[1], "ReFile-backups", "format-")] {
+            let r = make_as(names, &Drive::default(), &disk, &other, 10 << 30, &job(&cancel)).unwrap();
+            assert_eq!(r.dir.parent().unwrap(), other.join(place));
+            assert!(r.id.starts_with(prefix) && r.done && load(&r.dir).unwrap().current(&disk, &job(&cancel)));
+            assert!(crate::checkpoint::is_ours(place.as_ref()), "ni se ordena ni se formatea ese disco");
+            let back = other.join(format!("vuelta {prefix}"));
+            fs::create_dir(&back).unwrap();
+            assert!(load(&r.dir).unwrap().give_back(&back, &|_| Ok(()), &job(&cancel)).unwrap().failed.is_empty());
+            assert_eq!(fs::read(back.join("a.txt")).unwrap(), b"a");
+        }
+        assert_eq!(list(&[other.clone()]).len(), 2, "se ven las dos, esté como esté el programa");
+        // Un nombre de un idioma dentro de la carpeta del otro no es de las nuestras.
+        let mixed = other.join("ReFile-backups").join("formateo-20270101-000000");
+        fs::create_dir(&mixed).unwrap();
+        assert!(load(&mixed).is_err());
+    }
+
+    #[test]
     fn si_algo_falla_no_hay_copia() {
         let t = tempfile::tempdir().unwrap();
         let (disk, other) = (t.path().join("disco"), t.path().join("otro"));
@@ -249,6 +291,6 @@ mod tests {
         assert!(!half.done && !half.current(&disk, &job(&cancel)) && half.give_back(&disk, &|_| Ok(()), &job(&cancel)).is_err(), "a medias no vale para nada");
         cancel.store(true, Ordering::Relaxed);
         assert!(make(&Drive::default(), &disk, &other, 10 << 30, &job(&cancel)).is_err());
-        assert!(load(&disk).is_err() && load(&other.join(BACKUP_DIR)).is_err(), "solo las nuestras");
+        assert!(load(&disk).is_err() && load(&other.join(BACKUP_DIRS[0])).is_err(), "solo las nuestras");
     }
 }
