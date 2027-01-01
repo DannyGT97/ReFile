@@ -112,12 +112,14 @@ Remove-Item "$salida\*.sig" -Confirm:$false
 & "$PSScriptRoot\limpiar.ps1"
 Get-ChildItem $salida | Select-Object Name, Length | Format-Table
 Write-Host "Listo. Cuando quieras publicarla:" -ForegroundColor Magenta
-$comun = "gh release create v$version --repo $repo --target $rama --title `"ReFile $version`" --notes-file target\publicar\notas-$version.md"
+# El punto exacto y no la rama: «experimental» es también el nombre de la etiqueta fija del canal.
+$punto = git rev-parse HEAD
+$comun = "gh release create v$version --repo $repo --target $punto --title `"ReFile $version`" --notes-file target\publicar\notas-$version.md"
 if ($prueba) {
     Write-Host "$comun --prerelease (Get-ChildItem '$salida').FullName"
     # La dirección que mira el canal experimental es siempre la misma: se cambia su ficha, y solo al final.
     if ((gh release list --repo $repo --limit 100 --json tagName --jq ".[].tagName") -contains "experimental") { Write-Host "gh release upload experimental --repo $repo --clobber $salida\latest.json" }
-    else { Write-Host "gh release create experimental --repo $repo --target $rama --prerelease --title `"Experimental channel`" --notes `"Used by ReFile to find test versions. Nothing to download here.`" $salida\latest.json" }
+    else { Write-Host "gh release create experimental --repo $repo --target $punto --prerelease --title `"Experimental channel`" --notes `"Used by ReFile to find test versions. Nothing to download here.`" $salida\latest.json" }
 } else {
     Write-Host "$comun (Get-ChildItem '$salida').FullName"
 }
