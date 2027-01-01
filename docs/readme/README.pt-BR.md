@@ -15,7 +15,9 @@
   </tr>
 </table>
 
-![O explorador com uma pasta de exemplo aberta](../explorador-en.png)
+![O explorador com a pasta Downloads aberta](../explorer.png)
+
+<sub>As capturas são da versão experimental 0.3.0-beta.4. Na estável, alguns detalhes mudam.</sub>
 
 - **Organiza com as suas regras.** Cada pasta tem as dela, e os arquivos novos podem ir para o lugar assim que chegam.
 - **Tudo pode ser desfeito.** Cada organização deixa um ponto de restauração, e o ReFile nunca exclui nem sobrescreve seus arquivos por conta própria.
@@ -72,7 +74,7 @@ Medido em um Intel i5-13500, de uma unidade NVMe para outra. Para o Explorador f
 
 ## O que faz
 
-![Proposta para organizar uma pasta](../propuesta-en.png)
+![Proposta para organizar uma pasta](../proposal.png)
 
 - **Organizar pastas.** Primeiro você vê uma proposta: o que vai, para onde e o que fica. Nada é tocado até você aceitar.
 - **Regras por pasta**, por extensão, texto no nome, idade ou tamanho, com destinos como `Pictures/{year}`.
@@ -87,7 +89,25 @@ Medido em um Intel i5-13500, de uma unidade NVMe para outra. Para o Explorador f
 - **Atualizações** pelas releases deste repositório, aceitas só com a assinatura do autor.
 - **No lugar do Explorador**, se você quiser: pastas, Win+E, Lixeira e Este Computador abrem no ReFile. Vem desligado, só existe na versão instalada e é desfeito ao desligar ou desinstalar. Para abrir na hora, o ReFile mantém uma janela pronta, que ocupa cerca de 70 MB em vez de 9.
 
-![Mapa de cores do que cada pasta ocupa](../uso-del-disco-en.png)
+![Regras de uma pasta, com a organização automática e o botão para deixá-la como estava](../rules.png)
+
+![Grade com miniaturas e painel de detalhes](../grid.png)
+
+![Mapa de cores do que cada pasta ocupa](../disk-usage.png)
+
+## Canal experimental
+
+As novidades saem primeiro aqui. São versões de teste, inacabadas, e podem falhar. Estão em [Releases](https://github.com/DannyGT97/ReFile/releases), marcadas como "Pre-release"; a partir delas, em Settings › Updates, você escolhe entre o canal estável e o experimental. Na 0.3.0-beta.4:
+
+- **Formatar discos** internos e externos em NTFS, exFAT ou FAT32. É preciso digitar o nome do disco, e o do Windows nunca pode ser escolhido.
+- **Cópia prévia do disco inteiro** em outro, conferida arquivo por arquivo. Se um falhar, nada é formatado. Ela é devolvida em Restore points.
+- **Deixar uma pasta como estava** a partir das regras dela, com um só botão.
+- **Janela translúcida**, com a transparência que você quiser, ou nenhuma.
+
+<table>
+  <tr><td width="50%"><img src="../format.png" alt="Formatar um disco"><br><sub>Formatar um disco</sub></td><td width="50%"><img src="../restore-points.png" alt="Cópias de discos em Restore points"><br><sub>Cópias de discos em Restore points</sub></td></tr>
+  <tr><td width="50%"><img src="../appearance.png" alt="Transparência e tema em Appearance"><br><sub>Transparência e tema em Appearance</sub></td><td width="50%"><img src="../updates.png" alt="Canais em Updates"><br><sub>Canais em Updates</sub></td></tr>
+</table>
 
 ## Limites
 

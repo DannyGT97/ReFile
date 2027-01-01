@@ -15,7 +15,9 @@
   </tr>
 </table>
 
-![打开示例文件夹的界面](../explorador-en.png)
+![打开“下载”文件夹的界面](../explorer.png)
+
+<sub>截图来自实验版 0.3.0-beta.4，稳定版的部分细节有所不同。</sub>
 
 - **按你的规则整理。** 每个文件夹都有自己的规则，新文件可以一到达就自动归位。
 - **一切都能撤销。** 每次整理都会留下还原点，ReFile 绝不会擅自删除或覆盖你的文件。
@@ -72,7 +74,7 @@
 
 ## 它能做什么
 
-![整理文件夹的方案](../propuesta-en.png)
+![整理文件夹的方案](../proposal.png)
 
 - **整理文件夹。** 先给出方案：哪些文件移动、移到哪里、哪些保留。在你确认之前，什么都不会改动。
 - **每个文件夹独立的规则**，可按扩展名、名称中的文字、存放时间或大小设置，目标可以写成 `Pictures/{year}`。
@@ -87,7 +89,25 @@
 - **更新**来自本仓库的 Releases，只有带作者签名的才会被接受。
 - **代替文件资源管理器**（可选）：文件夹、Win+E、回收站和“此电脑”都在 ReFile 中打开。默认关闭，仅限安装版；关闭选项或卸载后即恢复原状。为了能立即打开，ReFile 会保留一个备用窗口，内存占用约为 70 MB，而不是 9 MB。
 
-![显示各文件夹占用空间的彩色图](../uso-del-disco-en.png)
+![文件夹的规则，带自动整理开关和恢复原状的按钮](../rules.png)
+
+![带缩略图的网格和详细信息面板](../grid.png)
+
+![显示各文件夹占用空间的彩色图](../disk-usage.png)
+
+## 实验通道
+
+新功能会先在这里发布。这些是尚未完成的测试版，可能会出错。它们在 [Releases](https://github.com/DannyGT97/ReFile/releases) 中标有“Pre-release”；安装后，可以在 Settings › Updates 中选择稳定通道或实验通道。0.3.0-beta.4 包含：
+
+- **格式化磁盘**：内置或外接，支持 NTFS、exFAT 和 FAT32。必须输入磁盘名称，而且永远无法选择 Windows 所在的磁盘。
+- **格式化前备份整个磁盘**：保存到另一个磁盘并逐个文件校验。只要有一个文件失败，就不会格式化。可以从 Restore points 恢复。
+- **让文件夹恢复原状**：在它的规则里按一个按钮即可。
+- **半透明窗口**：透明度可以自行调节，也可以关闭。
+
+<table>
+  <tr><td width="50%"><img src="../format.png" alt="格式化磁盘"><br><sub>格式化磁盘</sub></td><td width="50%"><img src="../restore-points.png" alt="Restore points 中的磁盘备份"><br><sub>Restore points 中的磁盘备份</sub></td></tr>
+  <tr><td width="50%"><img src="../appearance.png" alt="Appearance 中的透明度和主题"><br><sub>Appearance 中的透明度和主题</sub></td><td width="50%"><img src="../updates.png" alt="Updates 中的更新通道"><br><sub>Updates 中的更新通道</sub></td></tr>
+</table>
 
 ## 限制
 

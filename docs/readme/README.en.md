@@ -15,7 +15,9 @@
   </tr>
 </table>
 
-![The explorer with a sample folder open](../explorador-en.png)
+![The explorer with the Downloads folder open](../explorer.png)
+
+<sub>The screenshots show the experimental version 0.3.0-beta.4. Some details differ in the stable one.</sub>
 
 - **Tidies by your rules.** Each folder has its own, and new files can be filed as they arrive.
 - **Everything can be undone.** Every clean-up leaves a restore point, and ReFile never deletes or overwrites your files on its own.
@@ -72,7 +74,7 @@ Measured on an Intel i5-13500, from one NVMe drive to another. For File Explorer
 
 ## What it does
 
-![Proposal for tidying a folder](../propuesta-en.png)
+![Proposal for tidying a folder](../proposal.png)
 
 - **Tidy folders.** You see a proposal first: what moves, where to, and what stays. Nothing is touched until you accept.
 - **Rules per folder**, by extension, text in the name, age or size, with destinations such as `Pictures/{year}`.
@@ -87,7 +89,25 @@ Measured on an Intel i5-13500, from one NVMe drive to another. For File Explorer
 - **Updates** from this repository's releases, accepted only if they carry the author's signature.
 - **Instead of File Explorer**, if you want: folders, Win+E, the Recycle Bin and This PC open in ReFile. It is off by default, only for the installed version, and is undone when you turn it off or uninstall. To open them at once, ReFile keeps a window ready, which takes about 70 MB instead of 9.
 
-![Colored map of what each folder uses](../uso-del-disco-en.png)
+![Rules of a folder, with Auto tidy and the button that puts it back as it was](../rules.png)
+
+![Grid with thumbnails and the details panel](../grid.png)
+
+![Colored map of what each folder uses](../disk-usage.png)
+
+## Experimental channel
+
+New things come out here first. These are unfinished test versions and may fail. They are in [Releases](https://github.com/DannyGT97/ReFile/releases), marked "Pre-release"; once you have one, Settings › Updates lets you choose between the stable and the experimental channel. In 0.3.0-beta.4:
+
+- **Format drives**, internal or external, as NTFS, exFAT or FAT32. You have to type the name of the drive, and the Windows drive can never be chosen.
+- **Back up the whole drive first** to another one, checked file by file. If one fails, nothing is formatted. Bring it back from Restore points.
+- **Put a folder back as it was** from its rules, with a single button.
+- **See-through window**, with as much transparency as you like, or none.
+
+<table>
+  <tr><td width="50%"><img src="../format.png" alt="Format a drive"><br><sub>Format a drive</sub></td><td width="50%"><img src="../restore-points.png" alt="Drive backups in Restore points"><br><sub>Drive backups in Restore points</sub></td></tr>
+  <tr><td width="50%"><img src="../appearance.png" alt="Transparency and theme in Appearance"><br><sub>Transparency and theme in Appearance</sub></td><td width="50%"><img src="../updates.png" alt="Channels in Updates"><br><sub>Channels in Updates</sub></td></tr>
+</table>
 
 ## Limits
 

@@ -15,7 +15,9 @@
   </tr>
 </table>
 
-![El explorador con la carpeta Descargas abierta](docs/explorador.png)
+![El explorador con la carpeta Descargas abierta](docs/explorer.png)
+
+<sub>Las capturas son de la versión experimental 0.3.0-beta.4, en inglés. En la estable cambian algunos detalles.</sub>
 
 - **Ordena con tus reglas.** Cada carpeta tiene las suyas, y lo nuevo puede colocarse solo al llegar.
 - **Todo se puede deshacer.** Cada limpieza deja un punto de restauración, y ReFile nunca borra ni sobrescribe tus archivos por su cuenta.
@@ -79,7 +81,7 @@ cargo run --release -p refile-core --example copiar -- <carpeta de origen> <carp
 
 ### Ordenar carpetas
 
-![Propuesta de orden, con las carpetas de destino y la copia previa](docs/propuesta.png)
+![Propuesta de orden, con las carpetas de destino y la copia previa](docs/proposal.png)
 
 Al pulsar «Ordenar esta carpeta» verás una propuesta: qué se mueve, adónde y qué se queda. Puedes desmarcar lo que quieras, y nada se toca hasta que aceptas.
 
@@ -91,7 +93,7 @@ Al pulsar «Ordenar esta carpeta» verás una propuesta: qué se mueve, adónde 
 
 ### Orden automático
 
-![Reglas de la carpeta Descargas, con el interruptor para ordenarla sola](docs/reglas.png)
+![Reglas de una carpeta, con el auto ordenado y el botón para dejarla como estaba](docs/rules.png)
 
 Se activa carpeta a carpeta. ReFile sigue junto al reloj sin ventana, con unos 9 MB de memoria, y puede iniciarse con Windows.
 
@@ -111,6 +113,8 @@ Hay que sumar hasta medio segundo, que es cada cuánto mira. Si no estás mirand
 - **Preparado para un corte de luz.** El plan se guarda en disco antes del primer movimiento.
 
 ### Explorador
+
+![Cuadrícula con miniaturas y panel de detalles](docs/grid.png)
 
 - Pestañas que se duplican, se reordenan, se reabren y se recuerdan de una vez a otra.
 - Dos paneles para copiar o mover de un lado al otro.
@@ -147,7 +151,7 @@ Admite comprimidos con contraseña y en varias partes. Al cambiar un ZIP o un 7z
 
 ### Uso del disco
 
-![Mapa de colores con lo que ocupa cada carpeta](docs/uso-del-disco.png)
+![Mapa de colores con lo que ocupa cada carpeta](docs/disk-usage.png)
 
 - Mapa por tipo de archivo, con listas de contenido, archivos más grandes y tipos.
 - Se actualiza solo cuando borras o instalas algo.
@@ -158,6 +162,20 @@ Admite comprimidos con contraseña y en varias partes. Al cambiar un ZIP o un 7z
 En Ajustes, ReFile busca una vez al día si hay una versión nueva en las releases de este repositorio y la descarga. Se instala sola cuando la ventana está cerrada y no hay nada en marcha; si la tienes abierta, te avisa y decides tú cuándo.
 
 Solo acepta descargas con la firma de quien publica ReFile y de la versión anunciada. Si no coinciden, las descarta. Puedes apagarlo y buscar solo cuando quieras.
+
+## Canal experimental
+
+Lo nuevo sale antes aquí. Son versiones de prueba, sin terminar, y pueden fallar. Están en [Releases](https://github.com/DannyGT97/ReFile/releases) con la etiqueta «Pre-release»; desde ellas, en Ajustes › Actualizaciones, eliges entre el canal estable y el experimental. En la 0.3.0-beta.4:
+
+- **Formatear discos** internos y externos en NTFS, exFAT o FAT32. Hay que escribir el nombre del disco, y el de Windows nunca se puede elegir.
+- **Copia previa del disco entero** en otro, comprobada archivo por archivo. Si falla uno, no se formatea. Se devuelve desde Puntos de restauración.
+- **Dejar una carpeta como estaba** desde sus reglas, con un solo botón.
+- **Ventana translúcida**, con la transparencia que elijas o ninguna.
+
+<table>
+  <tr><td width="50%"><img src="docs/format.png" alt="Formatear un disco"><br><sub>Formatear un disco</sub></td><td width="50%"><img src="docs/restore-points.png" alt="Copias de discos en Puntos de restauración"><br><sub>Copias de discos en Puntos de restauración</sub></td></tr>
+  <tr><td width="50%"><img src="docs/appearance.png" alt="Transparencia y tema en Apariencia"><br><sub>Transparencia y tema en Apariencia</sub></td><td width="50%"><img src="docs/updates.png" alt="Canales en Actualizaciones"><br><sub>Canales en Actualizaciones</sub></td></tr>
+</table>
 
 ## Atajos
 

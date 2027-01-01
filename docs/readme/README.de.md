@@ -15,7 +15,9 @@
   </tr>
 </table>
 
-![Der Explorer mit einem geöffneten Beispielordner](../explorador-en.png)
+![Der Explorer mit dem geöffneten Download-Ordner](../explorer.png)
+
+<sub>Die Bilder zeigen die experimentelle Version 0.3.0-beta.4. In der stabilen sind einige Details anders.</sub>
 
 - **Räumt nach deinen Regeln auf.** Jeder Ordner hat eigene, und neue Dateien können gleich beim Eintreffen einsortiert werden.
 - **Alles lässt sich rückgängig machen.** Jedes Aufräumen hinterlässt einen Wiederherstellungspunkt, und ReFile löscht oder überschreibt deine Dateien nie von sich aus.
@@ -72,7 +74,7 @@ Gemessen auf einem Intel i5-13500, von einem NVMe-Laufwerk auf ein anderes. Für
 
 ## Was es kann
 
-![Vorschlag zum Aufräumen eines Ordners](../propuesta-en.png)
+![Vorschlag zum Aufräumen eines Ordners](../proposal.png)
 
 - **Ordner aufräumen.** Zuerst siehst du einen Vorschlag: was wohin kommt und was bleibt. Nichts wird angefasst, bis du zustimmst.
 - **Regeln pro Ordner**, nach Endung, Text im Namen, Alter oder Größe, mit Zielen wie `Pictures/{year}`.
@@ -87,7 +89,25 @@ Gemessen auf einem Intel i5-13500, von einem NVMe-Laufwerk auf ein anderes. Für
 - **Updates** aus den Releases dieses Repositorys, nur mit der Signatur des Autors.
 - **Anstelle des Datei-Explorers**, wenn du möchtest: Ordner, Win+E, Papierkorb und Dieser PC öffnen sich in ReFile. Standardmäßig aus, nur in der installierten Version, und beim Ausschalten oder Deinstallieren rückgängig gemacht. Damit sie sofort aufgehen, hält ReFile ein Fenster bereit, das etwa 70 MB statt 9 MB belegt.
 
-![Farbige Karte mit dem Platzbedarf jedes Ordners](../uso-del-disco-en.png)
+![Regeln eines Ordners mit automatischem Aufräumen und der Schaltfläche, die ihn zurücksetzt](../rules.png)
+
+![Raster mit Miniaturen und Detailbereich](../grid.png)
+
+![Farbige Karte mit dem Platzbedarf jedes Ordners](../disk-usage.png)
+
+## Experimenteller Kanal
+
+Neues erscheint zuerst hier. Es sind unfertige Testversionen, die Fehler haben können. Sie stehen unter [Releases](https://github.com/DannyGT97/ReFile/releases) mit dem Hinweis „Pre-release“; in ihnen wählst du unter Settings › Updates zwischen dem stabilen und dem experimentellen Kanal. In 0.3.0-beta.4:
+
+- **Laufwerke formatieren**, intern oder extern, mit NTFS, exFAT oder FAT32. Der Name des Laufwerks muss eingetippt werden, und das Windows-Laufwerk lässt sich nie auswählen.
+- **Vorher das ganze Laufwerk sichern**, auf ein anderes und Datei für Datei geprüft. Schlägt eine fehl, wird nichts formatiert. Zurückholen lässt es sich unter Restore points.
+- **Einen Ordner zurücksetzen**, direkt in seinen Regeln und mit einer einzigen Schaltfläche.
+- **Durchscheinendes Fenster**, so transparent, wie du willst, oder gar nicht.
+
+<table>
+  <tr><td width="50%"><img src="../format.png" alt="Ein Laufwerk formatieren"><br><sub>Ein Laufwerk formatieren</sub></td><td width="50%"><img src="../restore-points.png" alt="Laufwerkskopien unter Restore points"><br><sub>Laufwerkskopien unter Restore points</sub></td></tr>
+  <tr><td width="50%"><img src="../appearance.png" alt="Transparenz und Design unter Appearance"><br><sub>Transparenz und Design unter Appearance</sub></td><td width="50%"><img src="../updates.png" alt="Kanäle unter Updates"><br><sub>Kanäle unter Updates</sub></td></tr>
+</table>
 
 ## Grenzen
 
