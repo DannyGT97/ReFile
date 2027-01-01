@@ -1,8 +1,10 @@
 //! Lo que se le pide a Windows: iconos, miniaturas, papelera y portapapeles.
 
 use std::path::{Path, PathBuf};
-use parking_lot::Mutex;
-use std::sync::{Arc, mpsc};
+use parking_lot::{Condvar, Mutex};
+use std::collections::VecDeque;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{ERROR_CANCELLED, ERROR_FILE_NOT_FOUND, GlobalFree, HANDLE, HWND, HGLOBAL, SIZE};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree};
@@ -13,35 +15,84 @@ use windows::Win32::UI::Shell::*;
 use windows::core::{HSTRING, PCWSTR};
 
 type Reply = Box<dyn FnOnce(Option<Vec<u8>>) + Send>;
-type Request = (PathBuf, i32, bool, Reply);
+
+/// Lo que se puede pedir pintar.
+#[derive(Clone)]
+pub enum Picture {
+    /// Lo que se ve dentro del archivo, a este tamaño.
+    Thumb(PathBuf, i32),
+    /// El icono de ese archivo o esa carpeta.
+    Icon(PathBuf, i32),
+    /// El de cualquier archivo con esa extensión, sin mirar ninguno. Con `None`, el de las carpetas.
+    Kind(Option<String>),
+}
+
+#[derive(Default)]
+struct Queue {
+    /// Primero lo último que se ha pedido, que es lo que se está viendo.
+    now: Vec<(Picture, Reply)>,
+    /// Lo que ha fallado: se repite cuando no haya otra cosa, sin hacer esperar a nadie.
+    again: VecDeque<(Instant, u32, Picture, Reply)>,
+}
 
 /// Pocos hilos: una carpeta de vídeos no debe acaparar el disco.
-pub struct Painter(mpsc::Sender<Request>);
+#[derive(Clone)]
+pub struct Painter(Arc<(Mutex<Queue>, Condvar)>);
 
 impl Painter {
-    pub fn new() -> Self {
-        let (tx, rx) = mpsc::channel::<Request>();
-        let rx = Arc::new(Mutex::new(rx));
-        for _ in 0..4 {
-            let rx = rx.clone();
+    /// Más allá de esto, lo más antiguo ya quedó atrás al desplazarse.
+    const MOST: usize = 400;
+
+    pub fn new(threads: usize) -> Self {
+        let me = Painter(Default::default());
+        for _ in 0..threads {
+            let me = me.clone();
             std::thread::spawn(move || {
                 // SAFETY: cada hilo inicia COM para sí mismo y lo conserva mientras vive.
                 let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
                 loop {
-                    let Ok((path, size, icon, reply)) = rx.lock().recv() else { return };
+                    let (tries, what, reply) = me.next();
                     // Con Windows ocupado el primer intento falla a veces, y al siguiente sale.
-                    let image = (0..4).find_map(|n| {
-                        std::thread::sleep(std::time::Duration::from_millis(n * 40));
-                        picture(&path, size, icon)
-                    });
-                    reply(image);
+                    match picture(&what) {
+                        None if tries < 3 => {
+                            me.0.0.lock().again.push_back((Instant::now() + Duration::from_millis(80 * (tries as u64 + 1)), tries + 1, what, reply));
+                            me.0.1.notify_one();
+                        }
+                        image => reply(image),
+                    }
                 }
             });
         }
-        Painter(tx)
+        me
     }
-    pub fn ask(&self, path: PathBuf, size: i32, icon: bool, reply: Reply) {
-        let _ = self.0.send((path, size, icon, reply));
+
+    fn next(&self) -> (u32, Picture, Reply) {
+        let mut q = self.0.0.lock();
+        loop {
+            if let Some((what, reply)) = q.now.pop() {
+                return (0, what, reply);
+            }
+            match q.again.front().map(|a| a.0) {
+                Some(when) if when <= Instant::now() => {
+                    let (_, tries, what, reply) = q.again.pop_front().expect("acaba de verse");
+                    return (tries, what, reply);
+                }
+                Some(when) => { self.0.1.wait_until(&mut q, when); }
+                None => self.0.1.wait(&mut q),
+            }
+        }
+    }
+
+    pub fn ask(&self, what: Picture, reply: Reply) {
+        let old = {
+            let mut q = self.0.0.lock();
+            q.now.push((what, reply));
+            (q.now.len() > Self::MOST).then(|| q.now.remove(0))
+        };
+        self.0.1.notify_one();
+        if let Some((_, reply)) = old {
+            reply(None);
+        }
     }
 }
 
@@ -88,16 +139,22 @@ fn reaches_out(path: &Path) -> bool {
 }
 
 /// Imagen BMP con transparencia, o nada si Windows no sabe pintarlo.
-fn picture(path: &Path, size: i32, icon: bool) -> Option<Vec<u8>> {
+fn picture(what: &Picture) -> Option<Vec<u8>> {
+    let (path, size, icon) = match what {
+        Picture::Thumb(p, size) => (p, *size, false),
+        Picture::Icon(p, size) => (p, *size, true),
+        Picture::Kind(None) => return generic(Path::new("carpeta"), true),
+        Picture::Kind(Some(ext)) => return generic(Path::new(&format!("archivo.{ext}")), false),
+    };
     if reaches_out(path) {
-        return if icon && !path.is_dir() { generic(path) } else { None };
+        return if icon && !path.is_dir() { generic(path, false) } else { None };
     }
     // SAFETY: llamadas COM/GDI con punteros a variables locales; el HBITMAP se libera siempre.
     unsafe {
         if icon && !path.exists() {
-            return generic(path); // dentro de un comprimido no hay archivo que mirar
+            return generic(path, false); // dentro de un comprimido no hay archivo que mirar
         }
-        let item: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(path), None).ok()?;
+        let item: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(path.as_path()), None).ok()?;
         let flags = if icon { SIIGBF_ICONONLY } else { SIIGBF_RESIZETOFIT };
         let bitmap = item.GetImage(SIZE { cx: size, cy: size }, flags).ok()?;
         let out = to_bmp(bitmap);
@@ -106,15 +163,15 @@ fn picture(path: &Path, size: i32, icon: bool) -> Option<Vec<u8>> {
     }
 }
 
-/// Icono por la extensión, sin que el archivo exista.
-fn generic(path: &Path) -> Option<Vec<u8>> {
-    use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL;
+/// Icono por la extensión, o el de las carpetas, sin que exista ninguno.
+fn generic(path: &Path, dir: bool) -> Option<Vec<u8>> {
+    use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL};
     use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, ICONINFO};
     let name = HSTRING::from(Path::new(path.file_name()?));
     let mut info = SHFILEINFOW::default();
     // SAFETY: estructuras propias con su tamaño; el icono y sus mapas de bits se liberan aquí.
     unsafe {
-        if SHGetFileInfoW(&name, FILE_ATTRIBUTE_NORMAL, Some(&mut info), size_of::<SHFILEINFOW>() as u32, SHGFI_ICON | SHGFI_SMALLICON | SHGFI_USEFILEATTRIBUTES) == 0 {
+        if SHGetFileInfoW(&name, if dir { FILE_ATTRIBUTE_DIRECTORY } else { FILE_ATTRIBUTE_NORMAL }, Some(&mut info), size_of::<SHFILEINFOW>() as u32, SHGFI_ICON | SHGFI_LARGEICON | SHGFI_USEFILEATTRIBUTES) == 0 {
             return None;
         }
         let mut parts = ICONINFO::default();
@@ -340,6 +397,28 @@ pub fn recycle(paths: &[PathBuf]) -> Result<(), String> {
         32 => Err("Está abierto en otro programa".into()),
         n => Err(format!("Windows no ha podido enviarlo a la papelera (código {n})")),
     }
+}
+
+/// Tapa o destapa una ventana: tapada está abierta y pinta, pero no se ve ni se puede pulsar.
+pub fn cloak(window: isize, on: bool) {
+    use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
+    let on = windows::core::BOOL::from(on);
+    // SAFETY: ventana de este proceso; el valor vive durante la llamada y se pasa con su tamaño.
+    let _ = unsafe { DwmSetWindowAttribute(HWND(window as _), DWMWA_CLOAK, (&raw const on).cast(), size_of_val(&on) as u32) };
+}
+
+/// Abre una ventana donde está, sin quitarle el foco a nadie.
+pub fn show_quietly(window: isize) {
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    // SAFETY: es la ventana recién creada por este proceso.
+    let _ = unsafe { SetWindowPos(HWND(window as _), None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW) };
+}
+
+/// Oculta la ventana, también de la barra de tareas.
+pub fn hide(window: isize) {
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    // SAFETY: ventana de este proceso.
+    let _ = unsafe { ShowWindow(HWND(window as _), SW_HIDE) };
 }
 
 /// Rehace el fondo translúcido. Al cambiar de tema, Windows deja puesto el del tema anterior y los
@@ -635,7 +714,7 @@ mod tests {
             put("c.lnk", &wide(r"\\malo\x.ico")), put("d.lnk", &[&[0u8][..], &wide(r"\\malo\x.ico")].concat()), put("e.library-ms", b"<x/>"),
         ] {
             assert!(reaches_out(&bad), "{}", bad.display());
-            assert!(picture(&bad, 64, false).is_none());
+            assert!(picture(&Picture::Thumb(bad.clone(), 64)).is_none());
         }
         let folder = put("carpeta/desktop.ini", b"[.ShellClassInfo]\r\nIconResource=\\\\malo\\x.dll,3");
         assert!(reaches_out(folder.parent().unwrap()));

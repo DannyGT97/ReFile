@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0
+
+- ReFile can open your folders, Win+E, the Recycle Bin and This PC instead of File Explorer. Off by default, only in the installed version, and undone when you turn it off or uninstall.
+- Opens faster: the folder you asked for comes first, tabs from last time load when you click them, and with ReFile in place of File Explorer a window is kept ready.
+- Buttons and notices no longer overlap, also in small windows.
+- Big folders show up faster, and icons no longer make you wait.
+- The window no longer shows up see-through while it loads.
+- "Open with ReFile" in File Explorer's right-click menu, optional.
+- "Show in folder" from browsers and other apps opens ReFile with the file selected.
+- ReFile accepts a folder on the command line and opens it in a tab.
+- Undo also brings files back from the Recycle Bin when a folder is reached through its old short name.
+- Disk usage opens at once with the last measurement and updates in the background. It also keeps up while other programs are writing to the disk.
+
 ## 0.1.0
 
 First version.

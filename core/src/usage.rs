@@ -492,22 +492,30 @@ pub struct Pulse {
     /// Libre al medir y en la última mirada.
     at_measure: u64,
     last: u64,
+    /// Desde cuándo se nota un cambio sin que el disco se calme.
+    restless: Option<Instant>,
     pub took: Duration,
     pub when: Instant,
 }
 
 impl Pulse {
     pub fn new(free: u64, took: Duration, now: Instant) -> Self {
-        Pulse { at_measure: free, last: free, took, when: now }
+        Pulse { at_measure: free, last: free, restless: None, took, when: now }
     }
 
     /// `true` cuando el espacio ha cambiado lo bastante para notarse en `total` y ya se ha calmado:
-    /// medir a mitad de una desinstalación daría un resultado viejo nada más acabar.
+    /// medir a mitad de una desinstalación daría un resultado viejo nada más acabar. Pero si algo escribe
+    /// sin parar (compilar, descargar) no se espera para siempre: lo borrado seguiría a la vista.
     pub fn due(&mut self, free: u64, total: u64, now: Instant) -> bool {
         let step = (total / 2000).clamp(64 << 10, 128 << 20);
         let calm = free.abs_diff(self.last) < step / 2;
         self.last = free;
         // Como mucho una sexta parte del tiempo midiendo.
-        calm && free.abs_diff(self.at_measure) >= step && now.duration_since(self.when) >= (self.took * 5).max(Duration::from_secs(3))
+        if free.abs_diff(self.at_measure) < step {
+            self.restless = None;
+            return false;
+        }
+        let since = *self.restless.get_or_insert(now);
+        (calm || now.duration_since(since) >= Duration::from_secs(12)) && now.duration_since(self.when) >= (self.took * 5).max(Duration::from_secs(3))
     }
 }

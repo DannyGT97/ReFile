@@ -84,7 +84,7 @@ fn tidied(app: &AppHandle, w: Waiting) -> windows::core::Result<()> {
                 let _ = show(&app, pick("Deshecho", "Undone"), &text, &[], |_, _| {});
             });
         }
-        _ => background::show_at(app, target.clone()),
+        _ => background::show_at(app, crate::folders::Place::Dir { path: target.clone(), pick: vec![] }),
     };
     show(app, &title, &text, &[(pick("Deshacer", "Undo"), "deshacer"), (pick("Ver", "View"), "ver")], act)
 }

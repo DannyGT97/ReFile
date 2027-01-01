@@ -21,6 +21,36 @@ use windows_sys::Win32::System::Ioctl::{
 /// `CTL_CODE(IOCTL_VOLUME_BASE, 0, METHOD_BUFFERED, FILE_ANY_ACCESS)`: windows-sys no lo exporta.
 const IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS: u32 = 0x0056_0000;
 
+/// La misma ruta con los nombres completos: a `C:\USUARI~1` Windows también lo llama `C:\Usuario largo`, y la
+/// papelera siempre apunta el segundo. Vale aunque lo último ya no exista.
+pub fn long_path(path: &Path) -> PathBuf {
+    let (Some(up), Some(name)) = (path.parent(), path.file_name()) else { return path.into() };
+    let text: Vec<u16> = up.as_os_str().encode_wide().chain([0]).collect();
+    let mut out = vec![0u16; 32_768];
+    // SAFETY: entrada terminada en cero y salida con su tamaño.
+    let n = unsafe { GetLongPathNameW(text.as_ptr(), out.as_mut_ptr(), out.len() as u32) } as usize;
+    if n == 0 || n >= out.len() { path.into() } else { PathBuf::from(OsString::from_wide(&out[..n])).join(name) }
+}
+
+/// Clave con la que ordenar un nombre como el Explorador: «2» antes que «10», sin mirar mayúsculas ni
+/// acentos. Se calcula una vez por nombre; comparar dos claves es comparar bytes.
+pub fn sort_key(name: &str) -> Vec<u8> {
+    use windows_sys::Win32::Globalization::*;
+    let text: Vec<u16> = name.encode_utf16().collect();
+    let how = LCMAP_SORTKEY | SORT_DIGITSASNUMBERS | NORM_IGNORECASE | NORM_IGNORENONSPACE;
+    let mut key = vec![0u8; text.len() * 8 + 32];
+    for _ in 0..2 {
+        // SAFETY: con LCMAP_SORTKEY los tamaños son letras de entrada y bytes de salida, y son los de los búferes.
+        let n = unsafe { LCMapStringEx(std::ptr::null(), how, text.as_ptr(), text.len() as i32, key.as_mut_ptr().cast(), key.len() as i32, std::ptr::null(), std::ptr::null(), 0) };
+        if n > 0 {
+            key.truncate(n as usize);
+            return key;
+        }
+        key = vec![0u8; key.len() * 8];
+    }
+    name.to_lowercase().into_bytes()
+}
+
 /// Ruta terminada en cero y con prefijo `\\?\`, para que no haya límite de 260 caracteres.
 fn wide(path: &Path) -> Vec<u16> {
     let raw: Vec<u16> = path
@@ -298,5 +328,25 @@ pub fn own_sid() -> Option<String> {
         let sid = String::from_utf16_lossy(std::slice::from_raw_parts(text, len));
         LocalFree(text.cast());
         Some(sid)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn el_nombre_corto_y_el_completo_son_la_misma_ruta() {
+        let t = tempfile::tempdir().unwrap();
+        let full = long_path(&t.path().join("una carpeta de nombre largo"));
+        std::fs::create_dir(&full).unwrap();
+        let text: Vec<u16> = full.as_os_str().encode_wide().chain([0]).collect();
+        let mut out = vec![0u16; 1024];
+        // SAFETY: búferes propios con su tamaño.
+        let n = unsafe { GetShortPathNameW(text.as_ptr(), out.as_mut_ptr(), out.len() as u32) } as usize;
+        let short = PathBuf::from(OsString::from_wide(&out[..n]));
+        // En los discos sin nombres cortos los dos son iguales, y también tiene que valer.
+        assert_eq!(long_path(&short.join("ya no existe.txt")), full.join("ya no existe.txt"));
+        assert_eq!(long_path(Path::new("C:\\")), Path::new("C:\\"));
     }
 }

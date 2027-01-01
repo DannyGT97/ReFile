@@ -67,6 +67,7 @@ Mesuré sur un Intel i5-13500, d'un disque NVMe à un autre. Pour l'Explorateur,
 | La même chose dans un 7z | Non | Oui |
 | Dossiers réseau, OneDrive et téléphones | Oui | Pas d'intégration propre |
 | Glisser des fichiers vers d'autres programmes | Oui | Oui |
+| Ouvrir les dossiers de Windows et Win+E | Oui | Oui, si vous l'activez |
 | Affichages en liste et en colonnes | Oui | Pas encore |
 
 ## Ce qu'il fait
@@ -84,6 +85,7 @@ Mesuré sur un Intel i5-13500, d'un disque NVMe à un autre. Pour l'Explorateur,
 - **Archives comme des dossiers :** ZIP, 7z, RAR et TAR. ZIP et 7z se modifient sans les extraire.
 - **Utilisation du disque** sous forme de carte en couleurs, et fichiers en double.
 - **Mises à jour** depuis les releases de ce dépôt, acceptées seulement avec la signature de l'auteur.
+- **À la place de l'Explorateur**, si vous le souhaitez : dossiers, Win+E, Corbeille et Ce PC s'ouvrent dans ReFile. Désactivé par défaut, réservé à la version installée, et annulé dès que vous le désactivez ou désinstallez. Pour une ouverture immédiate, ReFile garde une fenêtre prête, qui occupe environ 70 Mo au lieu de 9.
 
 ![Carte en couleurs de ce qu'occupe chaque dossier](../uso-del-disco-en.png)
 
@@ -107,6 +109,12 @@ Si vous trouvez une faille de sécurité, ouvrez une [issue](https://github.com/
 ## En cas de problème
 
 ReFile garde un journal d'erreurs uniquement sur votre PC. Ouvrez-le dans Settings › About › « Open log ». Il peut contenir des noms de vos fichiers : vérifiez-le avant de le joindre à une [issue](https://github.com/DannyGT97/ReFile/issues).
+
+Si Windows n'ouvre plus les dossiers, par exemple parce qu'un antivirus a supprimé ReFile alors qu'il remplaçait l'Explorateur, cette commande PowerShell les lui rend :
+
+```powershell
+Remove-Item -Recurse -ErrorAction SilentlyContinue "HKCU:\Software\Classes\Folder\shell\open", "HKCU:\Software\Classes\Folder\shell\explore", "HKCU:\Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow", "HKCU:\Software\Classes\CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\shell\open", "HKCU:\Software\Classes\CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}\shell\open"
+```
 
 ## Compiler
 

@@ -67,6 +67,7 @@ Intel i5-13500 で、NVMe ドライブから別の NVMe ドライブへコピー
 | 7z 内での同じ操作 | なし | あり |
 | ネットワークフォルダー、OneDrive、スマートフォン | あり | 独自の連携なし |
 | ほかのアプリへのドラッグ | あり | あり |
+| Windows のフォルダーと Win+E を開く | あり | あり（オンにした場合） |
 | 一覧表示とカラム表示 | あり | 未対応 |
 
 ## できること
@@ -84,6 +85,7 @@ Intel i5-13500 で、NVMe ドライブから別の NVMe ドライブへコピー
 - **圧縮ファイルをフォルダーのように:** ZIP、7z、RAR、TAR。ZIP と 7z は展開せずに変更できます。
 - **ディスク使用量**のカラーマップと、重複ファイルの検索。
 - **更新**はこのリポジトリの Releases から届き、作者の署名があるものだけを受け入れます。
+- **エクスプローラーの代わりに**（任意）: フォルダー、Win+E、ごみ箱、PC を ReFile で開けます。初期状態はオフで、インストール版のみの機能です。オフにするかアンインストールすると元に戻ります。すぐに開けるようウィンドウを 1 つ待機させるため、メモリ使用量は 9 MB ではなく約 70 MB になります。
 
 ![各フォルダーの使用量を示すカラーマップ](../uso-del-disco-en.png)
 
@@ -107,6 +109,12 @@ Intel i5-13500 で、NVMe ドライブから別の NVMe ドライブへコピー
 ## うまく動かないとき
 
 ReFile のエラーログは PC の中だけに保存されます。Settings › About ›「Open log」で開けます。ファイル名が含まれる場合があるので、[issue](https://github.com/DannyGT97/ReFile/issues) に添付する前に確認してください。
+
+エクスプローラーの代わりに使っている最中にウイルス対策ソフトが ReFile を削除したなどの理由で、Windows がフォルダーを開けなくなった場合は、次の PowerShell コマンドで元に戻せます。
+
+```powershell
+Remove-Item -Recurse -ErrorAction SilentlyContinue "HKCU:\Software\Classes\Folder\shell\open", "HKCU:\Software\Classes\Folder\shell\explore", "HKCU:\Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow", "HKCU:\Software\Classes\CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\shell\open", "HKCU:\Software\Classes\CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}\shell\open"
+```
 
 ## ビルド
 

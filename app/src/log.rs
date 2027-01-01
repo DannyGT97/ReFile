@@ -27,6 +27,24 @@ pub fn start(dir: &Path, version: &str) {
     note(&format!("ReFile {version} arranca"));
 }
 
+/// Traza de tiempos, solo en las pruebas y si se pide con `REFILE_TRAZA=<archivo>`. El ReFile normal no la tiene.
+pub fn trace(text: &str) {
+    static TRACE: OnceLock<Option<(Mutex<std::fs::File>, std::time::Instant)>> = OnceLock::new();
+    let open = || {
+        let path = std::env::var_os("REFILE_TRAZA").filter(|_| crate::demo().is_some())?;
+        Some((Mutex::new(std::fs::OpenOptions::new().create(true).append(true).open(path).ok()?), std::time::Instant::now()))
+    };
+    if let Some((file, start)) = TRACE.get_or_init(open) {
+        let _ = writeln!(file.lock(), "{} {:>8.1} ms  {text}", chrono::Local::now().format("%H:%M:%S%.3f"), start.elapsed().as_secs_f64() * 1000.0);
+    }
+}
+
+/// Lo mismo desde la interfaz.
+#[tauri::command]
+pub async fn trace_page(text: String) {
+    trace(&format!("interfaz: {text}"));
+}
+
 pub fn path() -> Option<&'static PathBuf> {
     FILE.get()
 }

@@ -1,0 +1,27 @@
+// sola: mide tiempos o usa la identidad de pruebas compartida.
+// Abrir carpetas desde fuera. Las claves van a una rama de prueba del registro.
+import { spawn, execFileSync } from "node:child_process"; import { mkdirSync, writeFileSync } from "node:fs"; import { connect } from "./conducir.mjs";
+const S = process.argv[2], dir = `${S}/t${Date.now()}`, root = `${dir}/Casa`; for (const d of ["uno", "dos", "tres con espacios"]) { mkdirSync(`${root}/${d}`, { recursive: true }); writeFileSync(`${root}/${d}/dentro de ${d}.txt`, "x"); } writeFileSync(`${root}/dos/b.txt`, "x");
+const exe = process.env.REFILE_EXE, w = (p) => p.replaceAll("/", "\\"), wait = (ms) => new Promise((r) => setTimeout(r, ms)), t = (n, ok) => console.log(ok ? "ok   " : "MAL  ", n);
+const env = { ...process.env, REFILE_UNICA: "1", REFILE_INSTALADO: "1", REFILE_DEMO: w(root), REFILE_DATOS: w(`${dir}/d`), WEBVIEW2_USER_DATA_FOLDER: w(`${dir}/wv`), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${process.env.PUERTO} --disable-features=CalculateNativeWinOcclusion` };
+const go = (...a) => spawn(exe, a, { env, stdio: "ignore" }), reg = (...a) => { try { return execFileSync("reg", a, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { return ""; } };
+const seen = (a, text) => a.js(`[...document.querySelectorAll('.vista')].some(v=>v.offsetParent&&v.innerText.includes(${JSON.stringify(text)}))`);
+const until = async (a, text) => { for (let i = 0; i < 400; i++) { if (await seen(a, text)) return; await wait(25); } throw new Error("no se ve " + text); }; const tabs = (a) => a.js("[...document.querySelectorAll('.pestana')].map(p=>p.innerText.trim())");
+let first, a;
+try {
+  let t0 = Date.now(); first = go(w(`${root}/uno`)); a = await connect(+process.env.PUERTO); await until(a, "dentro de uno.txt"); t(`cerrado del todo: ${((Date.now() - t0) / 1000).toFixed(2)} s`, true); await wait(1200);
+  t0 = Date.now(); go(w(`${root}/tres con espacios`)); await until(a, "dentro de tres con espacios.txt"); t(`con la ventana abierta: ${((Date.now() - t0) / 1000).toFixed(2)} s, pestaña nueva`, (await tabs(a)).includes("tres con espacios"));
+  const n = (await tabs(a)).length; go(w(`${root}/uno`) ); await until(a, "dentro de uno.txt"); await wait(400); t("una ya abierta no se repite", (await tabs(a)).length === n);
+  go("/select," + w(`${root}/dos/b.txt`)); await until(a, "b.txt"); await wait(700); t("con un archivo, lo deja marcado", await a.js("[...document.querySelectorAll('.archivo[aria-selected=true] .nombre')].map(e=>e.innerText).join()==='b.txt'"));
+  go("shell:RecycleBinFolder"); await until(a, "papelera"); t("papelera", (await tabs(a)).includes("Papelera")); go("shell:MyComputerFolder"); await wait(900); t("Este equipo: Inicio", (await tabs(a)).includes("Inicio"));
+  // Ajustes
+  await a.js("[...document.querySelectorAll('#fijos button')].at(-1).click()"); await a.until("document.querySelector('[data-key=folders]')"); await wait(200); t("apagado de serie", !(await a.js("document.querySelector('[data-key=folders]').checked")) && !reg("query", "HKCU\\Software\\ReFilePrueba", "/s"));
+  await a.js("document.querySelector('[data-key=folders]').click()"); await wait(800); let r = reg("query", "HKCU\\Software\\ReFilePrueba\\Classes\\Folder\\shell\\open\\command"); t("al encender, escribe su orden", r.includes('.exe" "%1"') && r.includes("DelegateExecute") && await a.js("document.querySelector('[data-key=folders]').checked"));
+  await a.js("document.querySelector('[data-key=menu]').click()"); await wait(800); t("clic derecho", reg("query", "HKCU\\Software\\ReFilePrueba\\Classes\\Directory\\shell\\ReFile", "/s").includes("Abrir con ReFile")); await a.js("document.querySelector('[data-key=folders]').scrollIntoView({block:'center'});document.getElementById('brindis').hidden=true"); await a.shot(`${S}/shots/r33.png`);
+  for (const k of ["folders", "menu"]) { await a.js(`document.querySelector('[data-key=${k}]').click()`); await wait(700); } t("al apagarlos no queda nada", !reg("query", "HKCU\\Software\\ReFilePrueba", "/s").includes("refile"));
+  reg("add", "HKCU\\Software\\ReFilePrueba\\Classes\\Folder\\shell\\open\\command", "/ve", "/d", "\"C:\\Otro\\Files.exe\" \"%1\"", "/f"); await a.js("[...document.querySelectorAll('.indice button')][1].click()"); await wait(400); await a.js("[...document.querySelectorAll('.indice button')][0].click()"); await wait(500); t("si otro programa las abre, lo dice y no se lo quita", (await a.js("document.querySelector('.ajustes').innerText")).includes("Ahora las abre Files") && await a.js("document.querySelector('[data-key=folders]').disabled")); reg("delete", "HKCU\\Software\\ReFilePrueba", "/f");
+  t("orden sin ventana: poner y quitar", (() => { execFileSync(exe, ["--carpetas", "si"], { env }); const on = reg("query", "HKCU\\Software\\ReFilePrueba", "/s").includes("%1"); execFileSync(exe, ["--carpetas", "no"], { env }); return on && !reg("query", "HKCU\\Software\\ReFilePrueba", "/s").includes("%1"); })());
+  // Sin ventana, junto al reloj
+  await a.js("document.getElementById('v-cerrar').click()").catch(() => {}); await wait(2500); t0 = Date.now(); go(w(`${root}/dos`)); a = await connect(+process.env.PUERTO); await until(a, "dentro de dos.txt"); t(`junto al reloj, sin ventana: ${((Date.now() - t0) / 1000).toFixed(2)} s`, true);
+} catch (e) { console.log("FALLO", e.message.slice(0, 300)); await a?.shot(`${S}/shots/fallo.png`).catch(() => {}); }
+console.log("consola:", a?.errors); reg("delete", "HKCU\\Software\\ReFilePrueba", "/f"); process.exit();

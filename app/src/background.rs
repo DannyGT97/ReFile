@@ -1,5 +1,6 @@
 //! Vida sin ventana: icono junto al reloj, orden automático y arranque con Windows.
 
+use crate::folders::{self, Asked, Place};
 use crate::{Core, log, notice, shell};
 use refile_core::Job;
 use refile_core::plan::{Options, build};
@@ -15,57 +16,37 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use crate::window::{self, show};
 use tauri::{AppHandle, Emitter, Manager};
 
 /// Con este argumento arranca sin abrir la ventana.
 pub const HIDDEN: &str = "--segundo-plano";
 
-/// Enseña la ventana, creándola si hace falta: cerrada no existe, y así no gasta memoria.
-pub fn show(app: &AppHandle) {
-    let app = app.clone();
-    // En otro hilo: crear una ventana dentro de un evento bloquea la aplicación en Windows.
-    std::thread::spawn(move || {
-        if let Some(w) = app.get_webview_window("main") {
-            let _ = w.unminimize().and_then(|()| w.show()).and_then(|()| w.set_focus());
-        } else if let Some(c) = app.config().app.windows.first() {
-            // Con su tema desde el principio, para que no parpadee al abrir.
-            let theme = app.state::<Arc<Core>>().settings.lock().theme;
-            let made = tauri::WebviewWindowBuilder::from_config(&app, c).and_then(|b| {
-                let b = b.theme(theme.into());
-                // Las pruebas, fuera de la pantalla y sin foco: el usuario puede estar usando el PC.
-                if crate::unseen() {
-                    let w = b.visible(false).focused(false).skip_taskbar(true).build()?;
-                    shell::show_far_away(w.hwnd()?.0 as isize);
-                    Ok(w)
-                } else {
-                    b.build()
-                }
-            });
-            if let Ok(h) = made.and_then(|w| w.hwnd()) {
-                let h = h.0 as isize;
-                let _ = app.run_on_main_thread(move || {
-                    shell::hush_autoplay(h);
-                    shell::refresh_backdrop(h); // recién creada también puede salir con el fondo del otro tema
-                });
-            }
-        }
-    });
-}
-
 /// Han vuelto a abrir el programa. Si en el disco hay ya una versión más nueva que la que está en
-/// marcha, le deja el sitio; si no, enseña la ventana.
-pub fn called_again(app: &AppHandle) {
+/// marcha, le deja el sitio; si no, enseña la ventana, en la carpeta que se haya pedido.
+pub fn called_again(app: &AppHandle, args: Vec<String>, cwd: &str) {
     let core = app.state::<Arc<Core>>();
     let exe = std::env::current_exe().ok();
     let newer = exe.as_ref().and_then(|e| e.metadata().ok()?.modified().ok()).is_some_and(|m| m > core.since);
-    let Some(exe) = exe.filter(|_| newer) else { return show(app) };
+    let Some(exe) = exe.filter(|_| newer) else {
+        return match folders::asked(&args, Path::new(cwd)) {
+            Some(Asked::Place(p)) => {
+                folders::listen(app, &p);
+                show_at(app, p);
+            }
+            // Windows no encontró a quién dar el recado y arrancó otro: no hay nada que enseñar.
+            _ if args.iter().any(|a| a == crate::verb::SERVER) => {}
+            _ => show(app), // lo que no es una carpeta ya se lo ha dado al Explorador el otro proceso
+        };
+    };
+    let cwd = PathBuf::from(cwd);
     let app = app.clone();
     std::thread::spawn(move || {
         let core = app.state::<Arc<Core>>().inner().clone();
         // Lo que esté a medias se termina antes: aquí nadie ha pedido cancelarlo.
         let _end = core.busy.lock();
         tauri_plugin_single_instance::destroy(&app);
-        match std::process::Command::new(exe).spawn() {
+        match std::process::Command::new(exe).args(args.iter().skip(1)).current_dir(cwd).spawn() {
             Ok(_) => app.exit(0),
             Err(_) => show(&app),
         }
@@ -126,14 +107,13 @@ pub fn place_name(path: &Path) -> String {
     known.map(|k| pick(k.0, k.2).to_string()).unwrap_or_else(|| path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned())
 }
 
-/// Enseña la ventana en esa carpeta.
-pub fn show_at(app: &AppHandle, path: PathBuf) {
-    let open = !app.webview_windows().is_empty();
-    *app.state::<Arc<Core>>().bound.lock() = Some(path);
+/// Enseña la ventana en ese sitio.
+pub fn show_at(app: &AppHandle, place: Place) {
+    log::trace(&format!("se pide {place:?}"));
+    app.state::<Arc<Core>>().bound.lock().push(place);
     show(app);
-    if open {
-        let _ = app.emit("ir", ());
-    }
+    // Si la ventana aún no escucha, lo encontrará apuntado al abrirse.
+    let _ = app.emit("ir", ());
 }
 
 /// Devuelve lo que colocaron esas pasadas automáticas, de la última a la primera.
@@ -163,10 +143,10 @@ pub async fn undo_tidied(core: tauri::State<'_, Arc<Core>>, points: Vec<String>)
     tauri::async_runtime::spawn_blocking(move || undo_tidy(&core, &points, false)).await.map_err(|e| e.to_string())?
 }
 
-/// Carpeta que pidió ver un aviso, una sola vez.
+/// Sitios que se ha pedido ver desde fuera, una sola vez.
 #[tauri::command]
-pub async fn bound(core: tauri::State<'_, Arc<Core>>) -> Result<Option<PathBuf>, String> {
-    Ok(core.bound.lock().take())
+pub async fn bound(core: tauri::State<'_, Arc<Core>>) -> Result<Vec<Place>, String> {
+    Ok(std::mem::take(&mut *core.bound.lock()))
 }
 
 pub fn watch(app: AppHandle) {
@@ -191,13 +171,13 @@ pub fn watch(app: AppHandle) {
             notice::flush(&app, &mut news);
             crate::updates::tick(&app, &core);
             // Sin ventana un rato, las mediciones del disco solo gastarían memoria.
-            if !app.webview_windows().is_empty() {
+            if window::open(&app) {
                 alone = Instant::now();
             } else if alone.elapsed() > Duration::from_secs(300) {
                 *core.usage.lock() = vec![];
             }
             // Se cerró la ventana a media operación y no tenía que quedarse: al acabar, se va.
-            if app.webview_windows().is_empty() && core.started.elapsed() > Duration::from_secs(20)
+            if !window::open(&app) && core.started.elapsed() > Duration::from_secs(20)
                 && !core.stays() && core.busy.try_lock().is_some()
             {
                 app.exit(0);
@@ -271,7 +251,8 @@ impl Tongue {
         lang::set_english(match self {
             Tongue::Es => false,
             Tongue::En => true,
-            Tongue::System => !shell::spanish(),
+            // Las pruebas buscan los botones por su texto: que no dependa del idioma del equipo.
+            Tongue::System => !(shell::spanish() || crate::demo().is_some() && std::env::var_os("REFILE_IDIOMA").is_some_and(|l| l == "es")),
         });
     }
 }

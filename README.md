@@ -72,6 +72,7 @@ cargo run --release -p refile-core --example copiar -- <carpeta de origen> <carp
 | Carpetas de red, OneDrive y móviles | Sí | Sin integración propia |
 | Ver y vaciar la papelera | Sí | Sí |
 | Arrastrar archivos hacia otros programas | Sí | Sí |
+| Abrir las carpetas de Windows y Win+E | Sí | Sí, si lo activas |
 | Vistas de lista y de columnas | Sí | Todavía no |
 
 ## Qué hace
@@ -122,6 +123,12 @@ Hay que sumar hasta medio segundo, que es cada cuánto mira. Si no estás mirand
 - Deshacer y rehacer, incluido lo que reemplazas o mandas a la papelera.
 - Carpetas ancladas, tema de Windows, claro u oscuro, y terminal en la carpeta actual.
 - En castellano y en inglés.
+
+### En lugar del Explorador
+
+En Ajustes › General puedes hacer que Windows abra con ReFile las carpetas, Win+E, la papelera y «Este equipo». Viene apagado y solo está en la versión instalada. El Explorador no se toca: al apagarlo o desinstalar ReFile, todo vuelve a él. Para que se abran al momento, ReFile guarda una ventana preparada, que ocupa unos 70 MB en vez de los 9 de siempre.
+
+Las ventanas Abrir y Guardar de otros programas siguen siendo las de Windows, y el Panel de control se abre en el Explorador.
 
 ### Papelera
 
@@ -187,6 +194,12 @@ Si encuentras un fallo de seguridad, abre una [incidencia](https://github.com/Da
 ## Si algo falla
 
 ReFile guarda un registro de errores solo en tu PC. Lo abres en Ajustes › Acerca de › «Abrir registro». Puede contener nombres de tus archivos: revísalo antes de adjuntarlo a una [incidencia](https://github.com/DannyGT97/ReFile/issues).
+
+Si alguna vez Windows no abre las carpetas, por ejemplo porque un antivirus ha borrado ReFile con la opción de sustituir al Explorador activada, esta orden de PowerShell se las devuelve:
+
+```powershell
+Remove-Item -Recurse -ErrorAction SilentlyContinue "HKCU:\Software\Classes\Folder\shell\open", "HKCU:\Software\Classes\Folder\shell\explore", "HKCU:\Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow", "HKCU:\Software\Classes\CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\shell\open", "HKCU:\Software\Classes\CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}\shell\open"
+```
 
 ## Compilar
 

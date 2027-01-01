@@ -42,7 +42,8 @@
         "languages": [
           "Spanish",
           "English"
-        ]
+        ],
+        "installerHooks": "instalador.nsh"
       }
     },
     "publisher": "DannyGT97",

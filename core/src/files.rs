@@ -15,6 +15,8 @@ pub struct Item {
     pub size: u64,
     pub mtime_ms: i64,
     pub hidden: bool,
+    /// Carpeta que puede tener icono propio: Windows solo lo mira en las de sistema o solo lectura.
+    pub own: bool,
 }
 
 pub fn item(e: &std::fs::DirEntry) -> Option<Item> {
@@ -27,7 +29,53 @@ pub fn item(e: &std::fs::DirEntry) -> Option<Item> {
         size: m.len(),
         mtime_ms: winfs::filetime_ms(m.last_write_time()),
         hidden: m.file_attributes() & 0x6 != 0,
+        own: m.file_attributes() & 0x5 != 0,
     })
+}
+
+/// Una fila de una carpeta: nombre, marcas (1 carpeta, 2 oculto, 4 puede tener icono propio), tamaño y fecha.
+/// Sin nombres de campo ni ruta: con miles de archivos, eso era casi todo lo que viajaba a la interfaz.
+pub type Row = (String, u8, u64, i64);
+
+/// Pone en orden lo de una carpeta: primero las carpetas y luego por nombre.
+pub fn in_order(rows: Vec<Row>) -> Vec<Row> {
+    let key = |r: Row| (r.1 & 1 == 0, winfs::sort_key(&r.0), r);
+    // Sacar las claves es lo que más cuesta, y se reparte bien. Con pocas no compensa abrir hilos.
+    let part = rows.len().div_ceil(std::thread::available_parallelism().map_or(4, |n| n.get().min(8))).max(2000);
+    let mut parts = vec![];
+    let mut rest = rows;
+    while rest.len() > part {
+        parts.push(rest.split_off(rest.len() - part));
+    }
+    parts.push(rest);
+    let mut all: Vec<_> = std::thread::scope(|s| {
+        let mine = parts.pop().unwrap_or_default();
+        let others: Vec<_> = parts.into_iter().map(|p| s.spawn(move || p.into_iter().map(key).collect::<Vec<_>>())).collect();
+        let mut all: Vec<_> = mine.into_iter().map(key).collect();
+        for o in others {
+            all.extend(o.join().expect("sacar una clave no falla"));
+        }
+        all
+    });
+    all.sort_unstable_by(|a, b| (a.0, &a.1, &a.2.0).cmp(&(b.0, &b.1, &b.2.0)));
+    all.into_iter().map(|x| x.2).collect()
+}
+
+impl From<Item> for Row {
+    fn from(i: Item) -> Row {
+        (i.name, i.dir as u8 | (i.hidden as u8) << 1 | (i.own as u8) << 2, i.size, i.mtime_ms)
+    }
+}
+
+/// Lee una carpeta del disco.
+pub fn read(dir: &Path) -> std::io::Result<Vec<Row>> {
+    let rows = std::fs::read_dir(dir)?.flatten().filter_map(|e| {
+        // En Windows vienen ya con la lista: no se vuelve a preguntar por cada archivo.
+        let m = e.metadata().ok()?;
+        let a = m.file_attributes();
+        Some((e.file_name().to_string_lossy().into_owned(), (a & 0x10 != 0) as u8 | ((a & 0x6 != 0) as u8) << 1 | ((a & 0x5 != 0) as u8) << 2, m.len(), winfs::filetime_ms(m.last_write_time())))
+    });
+    Ok(in_order(rows.collect()))
 }
 
 /// Recorre lo que cuelga de `root` sin entrar en enlaces. `visit` devuelve `false` para parar.
@@ -231,4 +279,24 @@ pub fn read_text(path: &Path, max: usize) -> std::io::Result<Option<String>> {
             })
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn las_filas_salen_como_en_el_explorador() {
+        let item = |name: &str| Item { name: name.trim_end_matches('/').into(), path: name.into(), dir: name.ends_with('/'), size: 1, mtime_ms: 2, hidden: false, own: false };
+        let names = ["foto 10.png", "Zorro.txt", "árbol.txt", "foto 2.png", "Banco.txt", "zeta/", "foto 02.png", "Álbum/", "arbol 2.txt", "_nota.txt"];
+        let got: Vec<_> = in_order(names.map(|n| item(n).into()).into()).into_iter().map(|r| r.0).collect();
+        assert_eq!(got[..2], ["Álbum", "zeta"], "las carpetas, delante");
+        let at = |n: &str| got.iter().position(|x| x == n).unwrap();
+        assert!(at("_nota.txt") < at("arbol 2.txt") && at("árbol.txt") < at("Banco.txt") && at("Banco.txt") < at("foto 2.png"), "{got:?}");
+        assert!(at("foto 2.png") < at("foto 10.png") && at("foto 02.png") < at("foto 10.png") && at("foto 10.png") < at("Zorro.txt"), "{got:?}");
+        assert_eq!(in_order(vec![item(&"ñ".repeat(255)).into()]).len(), 1);
+        // Muchas, para que se repartan entre hilos: ni falta ninguna ni cambia el orden.
+        let many: Vec<Row> = (0..30_000u64).map(|i| (format!("a {}", (i * 7919) % 30_000), 0, i, 0)).collect();
+        assert!(in_order(many).iter().enumerate().all(|(i, r)| r.0 == format!("a {i}")));
+    }
 }

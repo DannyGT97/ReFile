@@ -67,6 +67,7 @@ Measured on an Intel i5-13500, from one NVMe drive to another. For File Explorer
 | The same inside a 7z | No | Yes |
 | Network folders, OneDrive and phones | Yes | No integration of its own |
 | Drag files to other programs | Yes | Yes |
+| Open Windows folders and Win+E | Yes | Yes, if you turn it on |
 | List and column views | Yes | Not yet |
 
 ## What it does
@@ -84,6 +85,7 @@ Measured on an Intel i5-13500, from one NVMe drive to another. For File Explorer
 - **Archives as folders:** ZIP, 7z, RAR and TAR. ZIP and 7z can be changed without extracting them.
 - **Disk usage** as a colored map, and duplicate files.
 - **Updates** from this repository's releases, accepted only if they carry the author's signature.
+- **Instead of File Explorer**, if you want: folders, Win+E, the Recycle Bin and This PC open in ReFile. It is off by default, only for the installed version, and is undone when you turn it off or uninstall. To open them at once, ReFile keeps a window ready, which takes about 70 MB instead of 9.
 
 ![Colored map of what each folder uses](../uso-del-disco-en.png)
 
@@ -107,6 +109,12 @@ If you find a security problem, open an [issue](https://github.com/DannyGT97/ReF
 ## If something goes wrong
 
 ReFile keeps an error log on your PC only. Open it in Settings › About › "Open log". It may contain names of your files: check it before attaching it to an [issue](https://github.com/DannyGT97/ReFile/issues).
+
+If Windows ever stops opening folders, for example because an antivirus deleted ReFile while it was replacing File Explorer, this PowerShell command gives them back:
+
+```powershell
+Remove-Item -Recurse -ErrorAction SilentlyContinue "HKCU:\Software\Classes\Folder\shell\open", "HKCU:\Software\Classes\Folder\shell\explore", "HKCU:\Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow", "HKCU:\Software\Classes\CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\shell\open", "HKCU:\Software\Classes\CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}\shell\open"
+```
 
 ## Build
 

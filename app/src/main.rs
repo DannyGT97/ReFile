@@ -3,10 +3,14 @@
 //! salen siempre de la propuesta guardada aquí, nunca de lo que diga la página.
 
 mod background;
+mod folders;
 mod log;
 mod notice;
+mod select;
 mod shell;
 mod updates;
+mod verb;
+mod window;
 
 use refile_core::bin::{self, Emptied, Trashed};
 use refile_core::archive::{self, Change, Failure, Format, Shelf};
@@ -57,8 +61,9 @@ struct Core {
     since: std::time::SystemTime,
     settings: Mutex<background::Settings>,
     updates: updates::Updates,
-    /// Carpeta que hay que enseñar al abrir la ventana, si la abrió un aviso.
-    bound: Mutex<Option<PathBuf>>,
+    /// Sitios que hay que enseñar al abrir la ventana: los pide un aviso o Windows.
+    bound: Mutex<Vec<folders::Place>>,
+    window: window::State,
     /// Arrancó sin ventana, con Windows.
     hidden: bool,
 }
@@ -172,7 +177,7 @@ async fn places(core: Shared<'_>) -> Result<Places, String> {
 struct Inside { file: PathBuf, inner: PathBuf, refused: usize, locked: bool }
 
 #[derive(Serialize)]
-struct Listing { stamp: String, archive: Option<Inside>, path: PathBuf, parent: Option<PathBuf>, items: Vec<Item>, refuse: Option<String> }
+struct Listing { stamp: String, archive: Option<Inside>, path: PathBuf, parent: Option<PathBuf>, items: Vec<files::Row>, refuse: Option<String> }
 
 #[tauri::command]
 async fn list_dir(core: Shared<'_>, path: PathBuf) -> Result<Listing, String> {
@@ -188,12 +193,11 @@ async fn list_dir(core: Shared<'_>, path: PathBuf) -> Result<Listing, String> {
                 return Err(format!("{} no existe dentro del comprimido", inner.display()));
             }
             let archive = Some(Inside { file, inner, refused: o.refused, locked: o.locked().is_err() });
-            return Ok(Listing { stamp: String::new(), archive, refuse: Some("Está dentro de un comprimido".into()), parent: path.parent().map(Path::to_path_buf), items, path });
+            return Ok(Listing { stamp: String::new(), archive, refuse: Some("Está dentro de un comprimido".into()), parent: path.parent().map(Path::to_path_buf), items: files::in_order(items.into_iter().map(Into::into).collect()), path });
         }
         // Antes de leerla: si cambia mientras tanto, la siguiente mirada lo notará.
         let stamp = winfs::identity(&path).map_or(String::new(), |i| i.mtime.to_string());
-        let list = std::fs::read_dir(&path).map_err(|e| format!("No se puede abrir {}: {}", path.display(), winfs::explain(&e)))?;
-        let items = list.flatten().filter_map(|e| files::item(&e)).collect();
+        let items = files::read(&path).map_err(|e| format!("No se puede abrir {}: {}", path.display(), winfs::explain(&e)))?;
         Ok(Listing { stamp, archive: None, refuse: core.guard.refuse(&path), parent: path.parent().map(Path::to_path_buf), items, path })
     })
     .await
@@ -212,7 +216,7 @@ async fn open_path(path: PathBuf) -> Result<(), String> {
 
 #[tauri::command]
 async fn reveal(path: PathBuf) -> Result<(), String> {
-    quick(move || tauri_plugin_opener::reveal_item_in_dir(&path).map_err(|e| e.to_string())).await
+    quick(move || folders::reveal(&path)).await
 }
 
 #[tauri::command]
@@ -897,6 +901,16 @@ fn single() -> bool {
 
 fn main() {
     shell::only_system_libraries();
+    let args: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
+    if let Some(code) = folders::by_command(&args) {
+        std::process::exit(code);
+    }
+    let asked = folders::asked(&args, &std::env::current_dir().unwrap_or_default());
+    if let Some(folders::Asked::Foreign(what)) = &asked {
+        let _ = folders::explorer().arg(what).spawn();
+        return;
+    }
+    let bound = if let Some(folders::Asked::Place(p)) = asked { vec![p] } else { vec![] };
     let dir = given("REFILE_DATOS", option_env!("REFILE_DATOS")).unwrap_or_else(|| {
         let base = dirs::data_local_dir().expect("Windows siempre tiene LOCALAPPDATA");
         // El programa se llamó Ordena: sus puntos de restauración guardan rutas completas, así que
@@ -916,8 +930,9 @@ fn main() {
     settings.language.apply(); // antes de crear las reglas de fábrica
     let settings = Mutex::new(settings);
     let hidden = std::env::args().any(|a| a == background::HIDDEN);
+    let errand = std::env::args().any(|a| a == verb::SERVER);
     let core = Core {
-        settings, hidden, updates: Default::default(), bound: Mutex::default(),
+        settings, hidden, updates: Default::default(), bound: Mutex::new(bound), window: Default::default(),
         store: Store::open(dir).expect("no se puede crear la carpeta de datos"), guard,
         cancel: AtomicBool::new(false), busy: Mutex::new(()), plan: Mutex::new(None),
         auto: Mutex::new(auto), watched: Mutex::default(), paused: AtomicBool::new(false), history: Mutex::default(), shelf: Shelf::default(), usage: Mutex::default(), measuring: AtomicBool::new(false), discs: Mutex::default(), reading: AtomicBool::new(false), searching: Mutex::default(), started: Instant::now(), since: std::time::SystemTime::now(),
@@ -925,7 +940,8 @@ fn main() {
     if let Ok(book) = core.rules() {
         core.follow(&book);
     }
-    let painter = shell::Painter::new();
+    // Aparte: un vídeo que tarde no puede dejar sin icono a los demás.
+    let (thumbs, icons) = (shell::Painter::new(4), shell::Painter::new(3));
     let mut context = tauri::generate_context!();
     if demo().is_some() {
         // Otra identidad: así ni comparte datos web ni se cruza con el que tenga abierto el usuario.
@@ -934,40 +950,54 @@ fn main() {
     let mut builder = tauri::Builder::default();
     // Abrirlo otra vez enseña la ventana del que ya está en marcha.
     if single() {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| background::called_again(app)));
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| background::called_again(app, args, &cwd)));
     }
     builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         // http://miniatura.localhost/<t|i>/<lado>/<ruta>: miniatura o icono de un archivo.
+        // Con g y una extensión, el icono de esos archivos; con c, el de las carpetas.
         .register_asynchronous_uri_scheme_protocol("miniatura", move |_, request, responder| {
             let path = request.uri().path().trim_start_matches('/').to_string();
             let mut parts = path.splitn(3, '/');
-            let icon = parts.next() == Some("i");
+            let kind = parts.next().unwrap_or("").to_string();
             let size = parts.next().and_then(|s| s.parse().ok()).unwrap_or(32).clamp(16, 1600);
             let file = percent_encoding::percent_decode_str(parts.next().unwrap_or("")).decode_utf8_lossy().into_owned();
             let answer = move |body: Option<Vec<u8>>| {
                 let reply = tauri::http::Response::builder()
-                    .status(if body.is_some() { 200 } else { 404 })
+                    .status(if body.is_some() { 200 } else { 204 }) // sin icono propio no es un error
                     .header("Content-Type", "image/bmp")
-                    .header("Cache-Control", "max-age=600");
+                    .header("Cache-Control", if body.is_some() { "max-age=600" } else { "no-store" });
                 responder.respond(reply.body(body.unwrap_or_default()).expect("cabeceras fijas"));
             };
+            match kind.as_str() {
+                "c" => return icons.ask(shell::Picture::Kind(None), Box::new(answer)),
+                // La extensión la pone el nombre de un archivo cualquiera: solo letras y números.
+                "g" => return icons.ask(shell::Picture::Kind(Some(file.chars().filter(|c| c.is_alphanumeric()).take(16).collect())), Box::new(answer)),
+                _ => {}
+            }
             let file = PathBuf::from(file);
             // Nada de rutas de red: solo pedir la miniatura ya mandaría credenciales a otro equipo.
             if winfs::drive_letter(&file).is_some() && file.is_absolute() {
-                painter.ask(file, size, icon, Box::new(answer));
+                if kind == "i" { icons.ask(shell::Picture::Icon(file, size), Box::new(answer)) } else { thumbs.ask(shell::Picture::Thumb(file, size), Box::new(answer)) }
             } else {
                 answer(None);
             }
         })
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::ThemeChanged(_) = event {
-                background::theme_changed(window);
+            match event {
+                tauri::WindowEvent::ThemeChanged(_) => background::theme_changed(window),
+                tauri::WindowEvent::CloseRequested { api, .. } => {
+                    if window::closing(window.app_handle()) {
+                        api.prevent_close();
+                    }
+                }
+                tauri::WindowEvent::Destroyed => window::gone(window.app_handle()),
+                _ => {}
             }
         })
         .manage(Arc::new(core))
         .invoke_handler(tauri::generate_handler![
-            places, list_dir, open_path, reveal, new_folder, rename, recycle, clip_files, paste, transfer_to, taken, drag_out, bin_list, bin_restore, bin_erase, undo, search, stop_search, measure, stamps, read_text, properties, open_with, terminal, unlock, extract, peek_inside, compress, usage, usage_known, usage_tick, usage_forget, archive_remove, archive_rename, archive_add, mount, eject, repeated, recycle_spares, analyze, apply, cancel, checkpoints, restore_chain, restore, discard, get_rules, pick_folder, background::get_settings, background::set_stay, background::set_remember, background::save_session, background::pin, background::set_autostart, background::open_page, background::set_updates, background::set_notify, background::note, background::open_log, background::undo_tidied, background::bound, background::set_theme, background::set_language, background::language, updates::update_state, updates::update_check, updates::update_install, default_rules, save_rules
+            places, list_dir, open_path, reveal, new_folder, rename, recycle, clip_files, paste, transfer_to, taken, drag_out, bin_list, bin_restore, bin_erase, undo, search, stop_search, measure, stamps, read_text, properties, open_with, terminal, unlock, extract, peek_inside, compress, usage, usage_known, usage_tick, usage_forget, archive_remove, archive_rename, archive_add, mount, eject, repeated, recycle_spares, analyze, apply, cancel, checkpoints, restore_chain, restore, discard, get_rules, pick_folder, background::get_settings, background::set_stay, background::set_remember, background::save_session, background::pin, background::set_autostart, background::open_page, folders::folders_state, folders::set_folders, folders::set_folder_menu, background::set_updates, background::set_notify, background::note, background::open_log, background::undo_tidied, background::bound, window::ready, window::window_open, log::trace_page, background::set_theme, background::set_language, background::language, updates::update_state, updates::update_check, updates::update_install, default_rules, save_rules
         ])
         .setup(move |app| {
             let temp = app.state::<Arc<Core>>().temp();
@@ -979,14 +1009,29 @@ fn main() {
             background::watch(app.handle().clone());
             if cfg!(not(debug_assertions)) {
                 updates::adopt_old_name();
+                folders::heal();
                 shell::name_notices(&app.config().identifier, &app.state::<Arc<Core>>().store.dir);
             }
             // Si el programa se ha movido de carpeta, Windows tiene que buscarlo en la nueva.
             if cfg!(not(debug_assertions)) && shell::autostart() {
                 let _ = shell::set_autostart(true);
             }
-            if !hidden {
-                background::show(app.handle());
+            // En las pruebas también, pero con otros nombres.
+            verb::listen(app.handle());
+            // Si lo arranca Windows para darle un recado, la ventana la abrirá el recado.
+            if errand {
+            } else if !hidden {
+                for p in app.state::<Arc<Core>>().bound.lock().iter() {
+                    folders::listen(app.handle(), p);
+                }
+                window::show(app.handle());
+            } else {
+                // Arrancando con Windows no hay prisa: que pasen antes los demás.
+                let app = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(8));
+                    window::prepare(&app);
+                });
             }
             Ok(())
         })

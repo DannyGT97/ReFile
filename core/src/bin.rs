@@ -24,6 +24,7 @@ fn note(data: &[u8]) -> Option<(PathBuf, u64, u64)> {
 
 /// Devuelve a su sitio lo último que se mandó a la papelera desde `path`.
 pub fn restore(path: &Path) -> Result<(), String> {
+    let path = &crate::winfs::long_path(path);
     let gone = || "Ya no está en la papelera".to_string();
     let letter = drive_letter(path).ok_or_else(gone)?;
     // Solo se puede leer la carpeta del propio usuario; las demás se saltan solas.

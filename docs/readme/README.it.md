@@ -67,6 +67,7 @@ Misurato su un Intel i5-13500, da un'unità NVMe a un'altra. Per Esplora file è
 | Lo stesso in un 7z | No | Sì |
 | Cartelle di rete, OneDrive e telefoni | Sì | Nessuna integrazione propria |
 | Trascinare file verso altri programmi | Sì | Sì |
+| Aprire le cartelle di Windows e Win+E | Sì | Sì, se lo attivi |
 | Viste a elenco e a colonne | Sì | Non ancora |
 
 ## Che cosa fa
@@ -84,6 +85,7 @@ Misurato su un Intel i5-13500, da un'unità NVMe a un'altra. Per Esplora file è
 - **Archivi come cartelle:** ZIP, 7z, RAR e TAR. ZIP e 7z si modificano senza estrarli.
 - **Uso del disco** in una mappa a colori, e file duplicati.
 - **Aggiornamenti** dalle release di questo repository, accettati solo con la firma dell'autore.
+- **Al posto di Esplora file**, se vuoi: cartelle, Win+E, Cestino e Questo PC si aprono in ReFile. È disattivato all'inizio, vale solo per la versione installata e si annulla quando lo disattivi o disinstalli. Per aprirle subito, ReFile tiene pronta una finestra, che occupa circa 70 MB invece di 9.
 
 ![Mappa a colori di quanto occupa ogni cartella](../uso-del-disco-en.png)
 
@@ -107,6 +109,12 @@ Se trovi un problema di sicurezza, apri una [issue](https://github.com/DannyGT97
 ## Se qualcosa va storto
 
 ReFile tiene un registro degli errori solo sul tuo PC. Aprilo in Settings › About › "Open log". Può contenere nomi dei tuoi file: controllalo prima di allegarlo a una [issue](https://github.com/DannyGT97/ReFile/issues).
+
+Se un giorno Windows non aprisse più le cartelle, per esempio perché un antivirus ha eliminato ReFile mentre sostituiva Esplora file, questo comando PowerShell gliele restituisce:
+
+```powershell
+Remove-Item -Recurse -ErrorAction SilentlyContinue "HKCU:\Software\Classes\Folder\shell\open", "HKCU:\Software\Classes\Folder\shell\explore", "HKCU:\Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow", "HKCU:\Software\Classes\CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\shell\open", "HKCU:\Software\Classes\CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}\shell\open"
+```
 
 ## Compilare
 

@@ -6,26 +6,94 @@ on:
     paths-ignore: ["**.md", "docs/**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      solo_instalador:
+        description: Saltarse las pruebas del motor
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
-  windows:
+  programa:
+    if: ${{ !inputs.solo_instalador }}
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    # Los ensayos a mano no cuentan como fallo: GitHub mandaría un correo por cada uno. El resultado se lee dentro.
+    continue-on-error: ${{ github.event_name == 'workflow_dispatch' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: guardado
         with:
           path: |
             ~/.cargo/registry
             target
-          key: ${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          key: ${{ runner.os }}-programa-${{ hashFiles('Cargo.lock') }}
       - name: Textos sin traducir
         run: node pruebas/idioma.mjs
+      - name: Compilar
+        run: |
+          cargo build -p refile --bin refile --example recado
+          cargo test --workspace --no-run
+      # Aquí y no al final: así también se aprovecha si falla lo que viene.
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: steps.guardado.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ steps.guardado.outputs.cache-primary-key }}
       - name: Pruebas
         run: cargo test --workspace
+      # Las mismas que en el PC: node pruebas/espacio.mjs
+      - name: Interfaz, en el espacio de pruebas
+        if: ${{ !cancelled() }}
+        run: node pruebas/espacio.mjs --juntas 2
+  instalador:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    # Los ensayos a mano no cuentan como fallo: GitHub mandaría un correo por cada uno. El resultado se lee dentro.
+    continue-on-error: ${{ github.event_name == 'workflow_dispatch' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: guardado
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ runner.os }}-instalador-${{ hashFiles('Cargo.lock') }}
       - name: Crear el instalador
         working-directory: app
         run: npx --yes "@tauri-apps/cli@2.13.1" build --bundles nsis --ci
+      # Aquí y no al final: así también se aprovecha si falla lo que viene.
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: steps.guardado.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ steps.guardado.outputs.cache-primary-key }}
+      - name: Abrir y cerrar carpetas mirando la pantalla
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          Start-Process (Get-ChildItem target/release/bundle/nsis/*-setup.exe).FullName -ArgumentList /S -Wait
+          Start-Process "$env:LOCALAPPDATA\ReFile\refile.exe" -ArgumentList --carpetas, si -Wait
+          Start-Process "$env:LOCALAPPDATA\ReFile\refile.exe" -ArgumentList --segundo-plano
+          Start-Sleep 14
+          try { ./pruebas/apertura.ps1 -Salida "$env:TEMP\apertura" } finally {
+          Get-Process refile, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Process "$env:LOCALAPPDATA\ReFile\uninstall.exe" -ArgumentList /S -Wait
+          Start-Sleep 5
+          Remove-Item "$env:LOCALAPPDATA\ReFile-datos" -Recurse -Force
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: apertura
+          path: ~/AppData/Local/Temp/apertura
+          retention-days: 3
       - name: Instalar, abrir y desinstalar
+        if: ${{ !cancelled() }}
         run: ./pruebas/instalador.ps1 -Instalador (Get-ChildItem target/release/bundle/nsis/*-setup.exe).FullName
