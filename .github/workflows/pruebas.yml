@@ -32,6 +32,7 @@ jobs:
       - name: Textos sin traducir
         run: node pruebas/idioma.mjs
       - name: Compilar
+        if: ${{ !cancelled() }}
         run: |
           cargo build -p refile --bin refile --example recado
           cargo test --workspace --no-run

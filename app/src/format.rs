@@ -348,7 +348,7 @@ pub async fn format_drive(app: AppHandle, core: Shared<'_>, drive: Drive, filesy
 fn pretend(tell: impl Fn(u32)) -> Result<(), String> {
     for n in (0..=100).step_by(20) {
         tell(n);
-        std::thread::sleep(Duration::from_millis(150));
+        std::thread::sleep(Duration::from_millis(450));
     }
     Ok(())
 }

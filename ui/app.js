@@ -345,7 +345,7 @@ const otherPane = (pane) => { const t = top(pane); return t.second ? (pane === t
 
 /** Cambia lo que enseña un panel. `parts` son los hijos de la vista. */
 function show(tab, title, glyphName, ...parts) {
-  Object.assign(tab, { title, glyph: glyphName, filter: null, shows: null, update: null, redo: null, news: null });
+  Object.assign(tab, { title, glyph: glyphName, filter: null, shows: null, update: null, redo: null, news: null, step: null });
   tab.node.replaceChildren(...parts.flat().filter(Boolean));
   if (top(tab) === top(active)) chrome();
 }
@@ -414,7 +414,7 @@ async function go(tab, loc, mode, pick) {
   if (!tab) return newTab(loc); // recién enseñada, aún no hay ninguna pestaña
   let data;
   const load = {
-    dir: () => withKey(() => invoke("list_dir", { path: loc.path })), points: () => invoke("checkpoints"), rules: loadRules, home: () => invoke("places"), bin: () => invoke("bin_list"), settings: async () => ({ ...(await invoke("get_settings")), folders: await invoke("folders_state") }),
+    dir: () => withKey(() => invoke("list_dir", { path: loc.path })), points: () => invoke("checkpoints"), rules: loadRules, home: () => invoke("places"), format: () => invoke("format_drives"), bin: () => invoke("bin_list"), settings: async () => ({ ...(await invoke("get_settings")), folders: await invoke("folders_state") }),
     usage: async () => ((await invoke("usage_known", { root: loc.path })) ? invoke : (c, a) => busy(tr("Midiendo carpetas"), true, c, a))("usage", { root: loc.path, path: loc.at, again: !!loc.fresh || mode === "again" }), repeated: () => findRepeated(loc.path),
   };
   try { data = await load[loc.type](); } catch (e) {
@@ -427,7 +427,7 @@ async function go(tab, loc, mode, pick) {
   if (loc.type === "usage") loc = usageOf(loc.path, data.view.path);
   if (!mode && tab.loc && !same(tab.loc, loc)) { tab.back.push(tab.loc); tab.fwd = []; }
   tab.loc = loc;
-  await { dir: explorer, points, bin: binView, rules, home, settings, usage: usageView, repeated: repeatedView }[loc.type](tab, data, pick);
+  await { dir: explorer, points, bin: binView, rules, home, format: formatView, settings, usage: usageView, repeated: repeatedView }[loc.type](tab, data, pick);
   return true;
 }
 /** Actualizar: en el mapa del disco es medir otra vez, y en repetidos, buscar otra vez. */
@@ -454,7 +454,7 @@ const link = (loc, pinned, disc) => ({
     ...(loc.type !== "dir" ? [] : ["-", pinned != null && [pinned ? tr("Desanclar") : tr("Anclar en el lateral"), "anclar", () => pin(loc.path, !pinned)],
       [tr("Ver qué ocupa espacio"), "mapa", () => seeUsage(active, loc.path)], [tr("Buscar archivos repetidos"), "repetidos", () => seeRepeated(active, loc.path)], disc && [tr("Expulsar la imagen"), "sacar", () => eject(disc)], "-",
       [tr("Ver en el Explorador de Windows"), "fuera", () => invoke("reveal", { path: loc.path }).catch(toast)], [tr("Propiedades"), "info", () => invoke("properties", { path: loc.path }).catch(toast)],
-      ...(isDrive(loc.path) && !disc ? ["-", [tr("Formatear"), "disco", () => formatDisk(loc.path[0])]] : [])]),
+      ...(isDrive(loc.path) && !disc ? ["-", [tr("Formatear"), "disco", () => newTab(formatOf(loc.path[0]))]] : [])]),
   ]),
   ...(loc.type === "dir" ? { "data-drop": loc.path } : {}),
 });
@@ -619,75 +619,76 @@ function home(tab, p) {
       h("h2", {}, tr("Discos")),
       h("div", { className: "unidades" }, p.volumes.map((v) => h("button", { className: "unidad", ...link(dir(`${v.letter}:\\`)) }, glyph("disco"), h("span", {}, `${v.label || tr("Disco local")} (${v.letter}:)`),
         h("progress", { max: v.total || 1, value: v.total - v.free, "aria-label": tr("Espacio ocupado") }), h("small", {}, tr`${size(v.free)} libres de ${size(v.total)}`)))),
-      h("div", { className: "fila bajo-discos" }, h("button", { className: "boton", onclick: () => formatDisk() }, tr("Formatear un disco")))));
+      h("div", { className: "fila bajo-discos" }, h("button", { className: "boton", onclick: () => go(tab, formatOf()) }, tr("Formatear un disco")))));
 }
 
 // ── Formatear ────────────────────────────────────────────
-/** Lo único de ReFile sin vuelta atrás: se enseña qué disco es y hay que escribir su nombre. */
-async function formatDisk(letter) {
-  let all;
-  try { all = await invoke("format_drives"); } catch (e) { return toast(e); }
-  if (!all.length) return toast(tr("No se ha encontrado ningún disco"));
-  let it = all.find((x) => x.drive.letter === letter?.toUpperCase()) ?? all.find((x) => !x.refuse) ?? all[0];
+// Lo único de ReFile sin vuelta atrás: se enseña qué disco es y hay que escribir su nombre.
+const formatOf = (letter) => ({ type: "format", page: letter?.toUpperCase() });
+let formatting = null; // { name, letter, percent }: sigue aunque se cambie de pantalla
+listen("formato", ({ payload }) => { if (formatting?.letter === payload.letter) { formatting.percent = payload.percent; for (const p of panes()) if (p.loc?.type === "format") p.step?.(); } });
+
+function formatView(tab, all) {
+  const title = tr("Formatear un disco");
+  let it = all.find((x) => x.drive.letter === tab.loc.page) ?? all.find((x) => !x.refuse) ?? all[0];
   const named = (x) => `${x.drive.label || tr("Disco local")} (${x.drive.letter}:)`;
-  const disk = h("select", { id: "f-disco", onchange: () => { it = all[disk.value]; draw(); } }, all.map((x, i) => h("option", { value: i, selected: x === it }, `${named(x)}, ${size(x.drive.total)}, ${x.external ? tr("externo") : tr("interno")}`)));
-  const fs = h("select", { id: "f-sistema", onchange: check }), name = h("input", { id: "f-nombre", type: "text", autocomplete: "off", spellcheck: false });
-  const how = h("select", { id: "f-modo" }, h("option", { value: "" }, tr("Rápido, unos segundos")), h("option", { value: "1" }, tr("Completo, revisa todo el disco y puede tardar horas")));
-  const typed = h("input", { id: "f-confirmar", type: "text", autocomplete: "off", spellcheck: false, oninput: check, onkeydown: (e) => e.key === "Enter" && e.preventDefault() });
-  const facts = h("div", { className: "cosas" }), rest = h("div", { className: "cosas" }), wrong = h("p", { className: "ojo", role: "alert", hidden: true });
-  const act = h("button", { className: "boton principal grave", type: "button", onclick: start }, ""), cancel = h("button", { className: "boton", type: "button", autofocus: true, onclick: () => d.close() }, tr("Cancelar"));
-  const row = (text, el) => [h("label", { htmlFor: el.id }, text), el];
-  const d = h("dialog", { className: "opciones formatear", "aria-label": tr("Formatear un disco") }, h("h2", {}, tr("Formatear un disco")),
-    h("div", { className: "lote" }, row(tr("Disco"), disk)), facts, rest, wrong, h("div", { className: "fila" }, cancel, h("span", { className: "hueco" }), act));
-  function check() { act.disabled = !!it.refuse || typed.value.trim() !== it.password; }
+  const disk = h("select", { id: "f-disco", "aria-label": tr("Disco"), onchange: () => { it = all[disk.value]; draw(); } }, all.map((x, i) => h("option", { value: i, selected: x === it }, `${named(x)}, ${size(x.drive.total)}`)));
+  const fs = h("select", { id: "f-sistema", "aria-label": tr("Formato") }), name = h("input", { id: "f-nombre", type: "text", "aria-label": tr("Nombre"), autocomplete: "off", spellcheck: false });
+  const how = h("select", { id: "f-modo", "aria-label": tr("Modo") }, h("option", { value: "" }, tr("Rápido")), h("option", { value: "1" }, tr("Completo")));
+  const typed = h("input", { id: "f-confirmar", type: "text", "aria-label": tr("Nombre del disco para confirmar"), autocomplete: "off", spellcheck: false, oninput: check });
+  const body = h("div", { className: "cuerpo ajustes" }), act = h("button", { className: "boton principal grave", onclick: start }), said_ = h("div", { role: "status" });
+  const say = (text, bad) => said_.replaceChildren(h("span", { className: bad ? "ojo" : "tenue" }, text));
+  function check() {
+    act.disabled = !!formatting || !!it.refuse || typed.value.trim() !== it.password;
+    if (!formatting && !said_.querySelector(".ojo")) say(act.disabled && !it.refuse ? tr("Falta confirmar el nombre del disco, al final.") : "");
+  }
+  function step() {
+    for (const e of [disk, fs, name, how, typed]) e.disabled = !!formatting;
+    if (formatting) said_.replaceChildren(h("span", {}, tr`Formateando ${formatting.name}. `, h("span", { className: "tenue" }, formatting.percent ? tr`${num(formatting.percent)} %. No desconectes el disco.` : tr("Windows te pedirá permiso de administrador."))), h("progress", { max: 100, value: formatting.percent || null, "aria-label": tr("Avance del formateo") }));
+    check();
+  }
   function draw() {
-    const { drive } = it;
-    wrong.hidden = true;
+    const { drive } = it, kind = it.external ? tr("Externo") : tr("Interno");
     act.textContent = tr`Formatear ${`${drive.letter}:`}`;
-    facts.replaceChildren(...(it.refuse ? [h("p", { className: "ojo" }, tr`No se puede formatear. ${it.refuse}.`)] : [
-      h("p", {}, h("b", {}, drive.model || tr("Disco sin nombre")), tr`, ${it.external ? tr("externo") : tr("interno")}, de ${size(drive.total)}. ${drive.filesystem ? tr`Tiene ${size(drive.used)} ocupados.` : tr("Está sin formato.")}`),
-      it.holds.length > 0 && h("p", { className: "ruta" }, tr("Dentro hay: "), it.holds.join(", "), it.more > 0 && tr` y ${num(it.more)} más`),
-      !it.external && h("p", { className: "ojo" }, tr("Es un disco interno de este PC: asegúrate de que no lo usa ningún programa ni juego instalado.")),
-      drive.neighbours.length > 0 && h("p", { className: "tenue" }, tr`En el mismo aparato está ${drive.neighbours.map((l) => `${l}:`).join(", ")}, que no se toca.`)].filter(Boolean)));
     fs.replaceChildren(...it.choices.map((c) => h("option", { value: c }, c)));
     name.value = drive.label;
     how.value = typed.value = "";
-    rest.replaceChildren(...(it.refuse ? [] : [h("div", { className: "lote" }, row(tr("Formato"), fs), row(tr("Nombre"), name), row(tr("Modo"), how)),
-      h("p", { className: "aviso mal" }, h("b", {}, tr("Se borrará todo lo que hay en este disco.")), " ", tr("No pasa por la papelera: ni Ctrl+Z ni los puntos de restauración pueden recuperarlo.")),
-      h("label", { htmlFor: typed.id }, tr("Para confirmarlo, escribe "), h("b", { className: "ruta" }, it.password)), typed]));
-    check();
+    body.replaceChildren(...[h("header", {}, h("h1", {}, title), h("p", { className: "tenue" }, tr("Borra un disco entero y lo deja listo para usar. Lo hace Windows, y antes pide permiso de administrador."))),
+      card(tr("Qué disco"), line(drive.model || tr("Disco sin nombre"), tr`${kind}, de ${size(drive.total)}. ${drive.filesystem ? tr`Tiene ${size(drive.used)} ocupados.` : tr("Está sin formato.")}`, disk),
+        it.holds.length > 0 && line(tr("Lo que hay dentro"), it.holds.join(", ") + (it.more > 0 ? tr` y ${num(it.more)} más` : "")),
+        it.refuse && h("p", { className: "aviso mal" }, tr`No se puede formatear. ${it.refuse}.`),
+        !it.refuse && !it.external && h("p", { className: "aviso" }, tr("Es un disco interno de este PC: asegúrate de que no lo usa ningún programa ni juego instalado.")),
+        drive.neighbours.length > 0 && h("p", { className: "aviso" }, tr`En el mismo aparato está ${drive.neighbours.map((l) => `${l}:`).join(", ")}, que no se toca.`)),
+      !it.refuse && card(tr("Cómo queda"), line(tr("Formato"), tr("NTFS es el de Windows. exFAT sirve también en Mac, teles y consolas."), fs), line(tr("Nombre"), tr("Como se verá en el lateral."), name),
+        line(tr("Modo"), tr("El rápido tarda unos segundos. El completo revisa todo el disco y puede tardar horas."), how)),
+      !it.refuse && card(tr("Confirmación"), h("p", { className: "aviso mal" }, h("b", {}, tr("Se borrará todo lo que hay en este disco.")), " ", tr("No pasa por la papelera: ni Ctrl+Z ni los puntos de restauración pueden recuperarlo.")),
+        line(tr`Escribe ${it.password}`, tr("Así no se formatea uno por otro."), typed))].filter(Boolean));
+    say("");
+    step();
   }
   async function start() {
     if (act.disabled) return;
-    act.disabled = disk.disabled = cancel.disabled = true;
-    wrong.hidden = true;
-    const { drive } = it, root = `${drive.letter}:`, here = named(it);
+    const { drive } = it, root = `${drive.letter}:`, asked = { drive, filesystem: fs.value, label: name.value, full: !!how.value, typed: typed.value };
+    formatting = { name: named(it), letter: drive.letter, percent: 0 };
+    step();
     for (const p of panes()) if (p.loc?.path?.toUpperCase().startsWith(root)) await go(p, HOME, "stay");
-    const bar = h("progress", { max: 100, "aria-label": tr("Avance del formateo") }), text = h("p", { className: "tenue" }, tr("Windows te pedirá permiso de administrador."));
-    const hide = h("button", { className: "boton", type: "button", onclick: () => d.close() }, tr("Seguir por detrás"));
-    const before = [...d.children];
-    d.replaceChildren(h("h2", {}, tr`Formateando ${here}`), bar, text, h("div", { className: "fila" }, h("span", { className: "hueco" }), hide));
-    const off = await listen("formato", ({ payload }) => { if (payload.letter !== drive.letter || !payload.percent) return; bar.value = payload.percent; text.textContent = tr`${num(payload.percent)} %. No desconectes el disco.`; });
     try {
-      await invoke("format_drive", { drive, filesystem: fs.value, label: name.value, full: !!how.value, typed: typed.value });
-      d.close();
+      await invoke("format_drive", asked);
+      formatting = null;
       toast(tr`${root} está formateado y listo para usar`);
       await sidebar();
-      for (const p of panes()) if (p.loc?.type === "home") await go(p, HOME, "stay");
+      for (const p of panes()) if (["home", "format"].includes(p.loc?.type)) await go(p, p.loc, "stay");
       chrome();
     } catch (e) {
-      if (!d.open) return toast(e);
-      d.replaceChildren(...before);
-      disk.disabled = cancel.disabled = false;
-      wrong.textContent = `${e}.`;
-      wrong.hidden = false;
-      check();
-    } finally { off(); }
+      formatting = null;
+      if (tab.step !== step) return toast(e);
+      say(`${e}.`, true);
+      step();
+    }
   }
+  show(tab, title, "disco", body, h("div", { className: "mando" }, said_, act));
+  tab.step = step;
   draw();
-  document.body.append(d);
-  d.addEventListener("close", () => d.remove(), { once: true });
-  d.showModal();
 }
 
 // ── Copiar, mover y deshacer ─────────────────────────────
