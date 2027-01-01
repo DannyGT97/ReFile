@@ -15,7 +15,9 @@
   </tr>
 </table>
 
-![L'esploratore con una cartella di esempio aperta](../explorador-en.png)
+![L'esploratore con la cartella Download aperta](../explorer.png)
+
+<sub>Le schermate mostrano la versione sperimentale 0.3.0-beta.4. In quella stabile cambiano alcuni dettagli.</sub>
 
 - **Riordina secondo le tue regole.** Ogni cartella ha le sue, e i file nuovi possono andare al loro posto appena arrivano.
 - **Tutto si può annullare.** Ogni riordino lascia un punto di ripristino, e ReFile non elimina né sovrascrive mai i tuoi file di sua iniziativa.
@@ -72,7 +74,7 @@ Misurato su un Intel i5-13500, da un'unità NVMe a un'altra. Per Esplora file è
 
 ## Che cosa fa
 
-![Proposta per riordinare una cartella](../propuesta-en.png)
+![Proposta per riordinare una cartella](../proposal.png)
 
 - **Riordinare le cartelle.** Prima vedi una proposta: che cosa si sposta, dove, e che cosa resta. Nulla viene toccato finché non accetti.
 - **Regole per cartella**, per estensione, testo nel nome, età o dimensione, con destinazioni come `Pictures/{year}`.
@@ -87,7 +89,25 @@ Misurato su un Intel i5-13500, da un'unità NVMe a un'altra. Per Esplora file è
 - **Aggiornamenti** dalle release di questo repository, accettati solo con la firma dell'autore.
 - **Al posto di Esplora file**, se vuoi: cartelle, Win+E, Cestino e Questo PC si aprono in ReFile. È disattivato all'inizio, vale solo per la versione installata e si annulla quando lo disattivi o disinstalli. Per aprirle subito, ReFile tiene pronta una finestra, che occupa circa 70 MB invece di 9.
 
-![Mappa a colori di quanto occupa ogni cartella](../uso-del-disco-en.png)
+![Regole di una cartella, con il riordino automatico e il pulsante per riportarla com'era](../rules.png)
+
+![Griglia con miniature e pannello dei dettagli](../grid.png)
+
+![Mappa a colori di quanto occupa ogni cartella](../disk-usage.png)
+
+## Canale sperimentale
+
+Le novità escono prima qui. Sono versioni di prova, non finite, e possono avere errori. Si trovano in [Releases](https://github.com/DannyGT97/ReFile/releases) con l'etichetta "Pre-release"; da lì, in Settings › Updates, scegli tra il canale stabile e quello sperimentale. Nella 0.3.0-beta.4:
+
+- **Formattare dischi** interni ed esterni in NTFS, exFAT o FAT32. Bisogna scrivere il nome del disco, e quello di Windows non si può mai scegliere.
+- **Copia preventiva dell'intero disco** su un altro, verificata file per file. Se uno fallisce, non si formatta nulla. Si recupera da Restore points.
+- **Riportare una cartella com'era** dalle sue regole, con un solo pulsante.
+- **Finestra traslucida**, con la trasparenza che preferisci, o nessuna.
+
+<table>
+  <tr><td width="50%"><img src="../format.png" alt="Formattare un disco"><br><sub>Formattare un disco</sub></td><td width="50%"><img src="../restore-points.png" alt="Copie dei dischi in Restore points"><br><sub>Copie dei dischi in Restore points</sub></td></tr>
+  <tr><td width="50%"><img src="../appearance.png" alt="Trasparenza e tema in Appearance"><br><sub>Trasparenza e tema in Appearance</sub></td><td width="50%"><img src="../updates.png" alt="Canali in Updates"><br><sub>Canali in Updates</sub></td></tr>
+</table>
 
 ## Limiti
 

@@ -15,7 +15,9 @@
   </tr>
 </table>
 
-![L'explorateur avec un dossier d'exemple ouvert](../explorador-en.png)
+![L'explorateur avec le dossier Téléchargements ouvert](../explorer.png)
+
+<sub>Les captures montrent la version expérimentale 0.3.0-beta.4. Quelques détails diffèrent dans la version stable.</sub>
 
 - **Range selon vos règles.** Chaque dossier a les siennes, et les nouveaux fichiers peuvent être rangés dès leur arrivée.
 - **Tout peut être annulé.** Chaque rangement laisse un point de restauration, et ReFile ne supprime ni n'écrase jamais vos fichiers de lui-même.
@@ -72,7 +74,7 @@ Mesuré sur un Intel i5-13500, d'un disque NVMe à un autre. Pour l'Explorateur,
 
 ## Ce qu'il fait
 
-![Proposition de rangement d'un dossier](../propuesta-en.png)
+![Proposition de rangement d'un dossier](../proposal.png)
 
 - **Ranger les dossiers.** Vous voyez d'abord une proposition : ce qui bouge, où, et ce qui reste. Rien n'est touché avant votre accord.
 - **Des règles par dossier**, selon l'extension, le texte du nom, l'âge ou la taille, avec des destinations comme `Pictures/{year}`.
@@ -87,7 +89,25 @@ Mesuré sur un Intel i5-13500, d'un disque NVMe à un autre. Pour l'Explorateur,
 - **Mises à jour** depuis les releases de ce dépôt, acceptées seulement avec la signature de l'auteur.
 - **À la place de l'Explorateur**, si vous le souhaitez : dossiers, Win+E, Corbeille et Ce PC s'ouvrent dans ReFile. Désactivé par défaut, réservé à la version installée, et annulé dès que vous le désactivez ou désinstallez. Pour une ouverture immédiate, ReFile garde une fenêtre prête, qui occupe environ 70 Mo au lieu de 9.
 
-![Carte en couleurs de ce qu'occupe chaque dossier](../uso-del-disco-en.png)
+![Règles d'un dossier, avec le rangement automatique et le bouton pour le remettre comme avant](../rules.png)
+
+![Grille avec miniatures et panneau de détails](../grid.png)
+
+![Carte en couleurs de ce qu'occupe chaque dossier](../disk-usage.png)
+
+## Canal expérimental
+
+Les nouveautés sortent d'abord ici. Ce sont des versions d'essai, inachevées, qui peuvent échouer. Elles se trouvent dans [Releases](https://github.com/DannyGT97/ReFile/releases) avec la mention « Pre-release » ; à partir de l'une d'elles, Settings › Updates permet de choisir entre le canal stable et le canal expérimental. Dans la 0.3.0-beta.4 :
+
+- **Formater des disques** internes ou externes en NTFS, exFAT ou FAT32. Il faut saisir le nom du disque, et celui de Windows ne peut jamais être choisi.
+- **Copie préalable du disque entier** sur un autre, vérifiée fichier par fichier. Si un seul échoue, rien n'est formaté. On la récupère dans Restore points.
+- **Remettre un dossier comme avant** depuis ses règles, avec un seul bouton.
+- **Fenêtre translucide**, avec la transparence de votre choix, ou aucune.
+
+<table>
+  <tr><td width="50%"><img src="../format.png" alt="Formater un disque"><br><sub>Formater un disque</sub></td><td width="50%"><img src="../restore-points.png" alt="Copies de disques dans Restore points"><br><sub>Copies de disques dans Restore points</sub></td></tr>
+  <tr><td width="50%"><img src="../appearance.png" alt="Transparence et thème dans Appearance"><br><sub>Transparence et thème dans Appearance</sub></td><td width="50%"><img src="../updates.png" alt="Canaux dans Updates"><br><sub>Canaux dans Updates</sub></td></tr>
+</table>
 
 ## Limites
 
