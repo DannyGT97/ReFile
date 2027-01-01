@@ -133,6 +133,16 @@ $viejo = (Get-Process refile | Select-Object -First 1).Id; $ajustes = Get-Conten
 for ($i = 0; $i -lt 20 -and -not (Get-Process refile -ErrorAction SilentlyContinue | Where-Object Id -ne $viejo); $i++) { Start-Sleep 1 }
 Confirm-That "se actualiza abierto, sin preguntar, y vuelve" ((Get-Process refile -ErrorAction SilentlyContinue | Where-Object Id -ne $viejo) -and -not (Get-Process -Id $viejo -ErrorAction SilentlyContinue))
 Confirm-That "y las carpetas se siguen abriendo con él" (Test-Path $orden)
+# De una de prueba a la publicada, que es anterior (probar.ps1 -Volver): tiene que abrir bien con los mismos datos.
+$publicada = "$env:TEMP\publicada.exe"
+Invoke-WebRequest "https://github.com/DannyGT97/ReFile/releases/latest/download/ReFile-installer.exe" -OutFile $publicada
+$antes = (Get-Item "$carpeta\refile.exe").VersionInfo.ProductVersion
+& "$PSScriptRoot\..\probar.ps1" -Instalador $publicada; Start-Sleep 12
+$ahora = (Get-Item "$carpeta\refile.exe").VersionInfo.ProductVersion
+Confirm-That "se puede volver a la publicada ($antes a $ahora)" ($ahora -ne $antes -and (Get-Process refile -ErrorAction SilentlyContinue))
+Confirm-That "sin fallos al volver" (-not (Get-Content "$datos\registro.txt" -Raw).Contains("FALLO"))
+& "$PSScriptRoot\..\probar.ps1" -Instalador $Instalador
+Confirm-That "y otra vez a la de prueba" ((Get-Item "$carpeta\refile.exe").VersionInfo.ProductVersion -eq $antes)
 Close-All
 # El desinstalador sigue desde una copia temporal: se espera a que acabe.
 Start-Process "$carpeta\uninstall.exe" -ArgumentList "/S" -Wait

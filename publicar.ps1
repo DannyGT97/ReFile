@@ -26,6 +26,8 @@ function Invoke-Checked([string]$what, [scriptblock]$run) {
 
 $version = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([^"]+)"').Groups[1].Value
 $config = Get-Content app\tauri.conf.json -Raw -Encoding UTF8 | ConvertFrom-Json
+# Las de prueba llevan «-beta.N»: cuentan como anteriores a la oficial, y así quien las tenga se actualiza a ella.
+if ($version -match "-") { throw "$version es de prueba. Quita «-beta» en Cargo.toml antes de publicar" }
 if (-not $Clave) { throw "Falta decir dónde está la clave: git config refile.clave ""C:\ruta\refile.key""" }
 if (-not (Test-Path -LiteralPath $Clave)) { throw "No encuentro la clave privada en $Clave" }
 $publica = (Get-Content -LiteralPath "$Clave.pub" -Raw).Trim()
