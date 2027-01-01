@@ -57,7 +57,7 @@ fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let paused = app.state::<Arc<Core>>().paused.load(Ordering::Relaxed);
     Menu::with_items(app, &[
         &MenuItem::with_id(app, "abrir", pick("Abrir ReFile", "Open ReFile"), true, None::<&str>)?,
-        &CheckMenuItem::with_id(app, "pausa", pick("Pausar el orden automático", "Pause automatic tidying"), true, paused, None::<&str>)?,
+        &CheckMenuItem::with_id(app, "pausa", pick("Pausar el auto ordenado", "Pause auto tidy"), true, paused, None::<&str>)?,
         &PredefinedMenuItem::separator(app)?, &MenuItem::with_id(app, "salir", pick("Salir", "Quit"), true, None::<&str>)?,
     ])
 }
@@ -271,6 +271,8 @@ impl From<Look> for Option<tauri::Theme> {
 #[serde(default)]
 pub struct Settings {
     pub theme: Look,
+    /// Cuánto se ve lo que hay detrás de la ventana: 0, nada; 100, todo lo que deja Windows.
+    pub glass: u8,
     pub language: Tongue,
     /// Al cerrar la ventana, seguir junto al reloj.
     pub stay: bool,
@@ -288,7 +290,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Look::System, language: Tongue::System, stay: true, remember: true, updates: true, notify: true, pins: vec![], session: serde_json::Value::Null }
+        Settings { theme: Look::System, glass: 40, language: Tongue::System, stay: true, remember: true, updates: true, notify: true, pins: vec![], session: serde_json::Value::Null }
     }
 }
 
@@ -310,13 +312,13 @@ fn change(core: &Core, edit: impl FnOnce(&mut Settings)) -> Result<(), String> {
 }
 
 #[derive(Serialize)]
-pub struct Status { theme: Look, language: Tongue, stay: bool, remember: bool, updates: bool, notify: bool, session: serde_json::Value, autostart: bool, blocked: bool, version: String }
+pub struct Status { theme: Look, glass: u8, language: Tongue, stay: bool, remember: bool, updates: bool, notify: bool, session: serde_json::Value, autostart: bool, blocked: bool, version: String }
 
 #[tauri::command]
 pub async fn get_settings(app: AppHandle, core: tauri::State<'_, Arc<Core>>) -> Result<Status, String> {
     let s = core.settings.lock().clone();
     let session = if s.remember { s.session } else { serde_json::Value::Null };
-    Ok(Status { theme: s.theme, language: s.language, stay: s.stay, remember: s.remember, updates: s.updates, notify: s.notify, session, autostart: shell::autostart(), blocked: shell::autostart_blocked(), version: app.package_info().version.to_string() })
+    Ok(Status { theme: s.theme, glass: s.glass.min(100), language: s.language, stay: s.stay, remember: s.remember, updates: s.updates, notify: s.notify, session, autostart: shell::autostart(), blocked: shell::autostart_blocked(), version: app.package_info().version.to_string() })
 }
 
 #[tauri::command]
@@ -343,9 +345,20 @@ pub async fn set_theme(app: AppHandle, core: tauri::State<'_, Arc<Core>>, theme:
 /// El tema de la ventana ha cambiado, por el ajuste o porque ha cambiado el de Windows.
 pub fn theme_changed(window: &tauri::Window) {
     if let Ok(h) = window.hwnd() {
-        let h = h.0 as isize;
-        let _ = window.run_on_main_thread(move || shell::refresh_backdrop(h));
+        let (h, seen) = (h.0 as isize, window.state::<Arc<Core>>().settings.lock().glass > 0);
+        let _ = window.run_on_main_thread(move || shell::refresh_backdrop(h, seen));
     }
+}
+
+/// La transparencia la pinta la interfaz; aquí se guarda y se enciende o apaga el fondo de Windows.
+#[tauri::command]
+pub async fn set_glass(window: tauri::Window, core: tauri::State<'_, Arc<Core>>, glass: u8) -> Result<(), String> {
+    let before = core.settings.lock().glass;
+    change(&core, |s| s.glass = glass.min(100))?;
+    if (before > 0) != (glass > 0) {
+        theme_changed(&window);
+    }
+    Ok(())
 }
 
 #[tauri::command]

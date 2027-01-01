@@ -79,6 +79,7 @@ const ICONS = {
   caja: "M4 7h16v13H4zM3 4h18v3H3zM10 11h4", sacar: "M4 14v6h16v-6M12 15V4M7 9l5-5 5 5", mapa: "M4 4h16v16H4zM4 13h9M13 4v16M13 9h7", repetidos: "M8 8h12v12H8zM4 16V4h12",
   dos: "M4 5h16v14H4zM12 5v14", anclar: "M9 4h6l-1 6 3 3H7l3-3zM12 13v7", info: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01", ojo: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
   deshacer: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3", terminal: "M3 5h18v14H3zM7 9l3 3-3 3M12 15h5",
+  orden: "M7 20V4M3 8l4-4 4 4M17 4v16M13 16l4 4 4-4", buscar: "M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM15.300 15.300L20 20",
   tema: "M12 3a9 9 0 1 0 0 18zM12 3a9 9 0 0 1 0 18M12 8h7.500M12 12h9M12 16h7.500",
   teclado: "M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M18 10h.01M8 14h8",
   copiar: "M9 9h11v11H9zM5 15H4V4h11v1", escudo: "M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM9 9l6 6M15 9l-6 6", quieto: "M6 4h12v16l-6-4-6 4z",
@@ -470,7 +471,7 @@ function menu(e, items) {
   const box = h("div", { className: "menu", role: "menu" }, clean.map((x) => x === "-" ? h("hr") : h("button", { role: "menuitem", disabled: !!x[4], onclick: () => { box.close(); x[2](); } },
     glyph(x[1]), h("span", {}, x[0]), x[3] && h("kbd", {}, x[3]))));
   const away = (ev) => box.contains(ev.target) || box.close();
-  box.close = () => { box.remove(); for (const t of ["mousedown", "wheel"]) document.removeEventListener(t, away, true); removeEventListener("blur", box.close); if (before?.isConnected) before.focus(); };
+  box.close = () => { box.remove(); for (const t of ["mousedown", "wheel"]) document.removeEventListener(t, away, true); for (const t of ["blur", "resize"]) removeEventListener(t, box.close); if (before?.isConnected) before.focus(); };
   box.addEventListener("keydown", (k) => {
     const all = [...box.querySelectorAll("button:enabled")];
     const d = { ArrowDown: 1, ArrowUp: -1 }[k.key];
@@ -485,7 +486,7 @@ function menu(e, items) {
   box.style.top = `${Math.max(4, Math.min(e.clientY, innerHeight - box.offsetHeight - 6))}px`;
   box.querySelector("button:enabled")?.focus();
   for (const t of ["mousedown", "wheel"]) document.addEventListener(t, away, true);
-  addEventListener("blur", box.close);
+  for (const t of ["blur", "resize"]) addEventListener(t, box.close);
 }
 
 function tabMenu(e, t) {
@@ -514,7 +515,7 @@ function chrome() {
     icon("adelante", tr("Adelante (Alt+Derecha)"), () => step("fwd", "back"), !active.fwd.length),
     icon("subir", tr("Subir un nivel (Alt+Arriba)"), () => go(active, dir(up)), !up),
     icon("recargar", tr("Actualizar (F5)"), reloadActive),
-    h("div", { className: "pildora" }, crumbs(loc), active.filter),
+    h("div", { className: "pildora" }, crumbs(loc), active.filter, active.filter && glyph("buscar")),
     Object.assign(icon("dos", second ? tr("Quitar el segundo panel (F3)") : tr("Dos paneles (F3)"), toggleSplit), { ariaPressed: String(!!second) }));
   for (const p of panes()) p.node.classList.toggle("sin-foco", !!second && p !== active);
   fitCrumbs();
@@ -1042,8 +1043,8 @@ function explorer(tab, data, pick) {
     list.scrollTop = 0;
     heads.hidden = look.view !== "detalles";
     heads.replaceChildren(...HEADS.map(([c, text]) => h("button", { "data-col": c, "aria-pressed": String(col === c),
-      onclick: () => { look.sort = { col: c, up: col === c ? !up : c === "name" || c === "type" }; order.value = c; refresh(); } }, text, col === c && glyph(up ? "asc" : "desc"))));
-    for (const [v, b] of views) b.setAttribute("aria-pressed", String(look.view === v));
+      onclick: () => { look.sort = { col: c, up: col === c ? !up : c === "name" || c === "type" }; refresh(); } }, text, col === c && glyph(up ? "asc" : "desc"))));
+    views.firstChild.replaceWith(glyph(look.view));
     panel.setAttribute("aria-pressed", String(look.panel));
     changed();
   }
@@ -1179,10 +1180,13 @@ function explorer(tab, data, pick) {
   const onPick = box ? [tool("sacar", tr("Extraer selección"), takeSome)] : [];
   const renameTool = icon("renombrar", tr("Cambiar nombre (F2)"), rename);
   const trash = icon("papelera", box ? tr("Quitar del comprimido (Supr)") : tr("Enviar a la papelera (Supr)"), recycle);
-  const views = [["detalles", tr("Detalles")], ["cuadricula", tr("Cuadrícula")]].map(([v, text]) => [v, icon(v, text, () => { look.view = v; repaint(); })]);
+  // Botones que abren su lista debajo, con lo que hay puesto marcado.
+  const drop = (name, text, items) => { const b = icon(name, text, () => { const r = b.getBoundingClientRect(); menu({ preventDefault() {}, stopPropagation() {}, clientX: r.left, clientY: r.bottom + 4 }, items()); }); b.classList.add("lista-abajo"); b.setAttribute("aria-haspopup", "menu"); b.append(glyph("desc")); return b; };
+  const views = drop(look.view, tr("Vista"), () => [["detalles", tr("Detalles")], ["cuadricula", tr("Cuadrícula")]].map(([v, text]) => [text, v, () => { look.view = v; repaint(); }, look.view === v && "✓"]));
   const panel = icon("panel", tr("Panel de detalles"), () => { look.panel = !look.panel; panel.setAttribute("aria-pressed", String(look.panel)); changed(); });
-  const order = h("select", { "aria-label": tr("Ordenar la lista por"), title: tr("Ordenar la lista por"), onchange: () => { look.sort = { col: order.value, up: order.value === "name" || order.value === "type" }; repaint(); } },
-    HEADS.map(([c, text]) => h("option", { value: c, selected: c === look.sort.col }, text)));
+  const sortBy = (col, up) => () => { look.sort = { col, up }; repaint(); };
+  const order = drop("orden", tr("Ordenar la lista por"), () => [...HEADS.map(([c, text], i) => [text, ["renombrar", "reloj", "documento", "disco"][i], sortBy(c, c === "name" || c === "type"), c === look.sort.col && "✓"]), "-",
+    [tr("Ascendente"), "subir", sortBy(look.sort.col, true), look.sort.up && "✓"], [tr("Descendente"), "bajar", sortBy(look.sort.col, false), !look.sort.up && "✓"]]);
 
   const at = (e) => { const i = e.target.closest("[data-i]")?.dataset.i; return i == null ? null : +i; };
   list.addEventListener("scroll", paint);
@@ -1229,7 +1233,7 @@ function explorer(tab, data, pick) {
     h("div", { className: "herramientas" }, box ? [tool("sacar", tr("Extraer todo"), takeAll, false, "fuerte"), onPick] : [tool("ordenar", tr("Ordenar esta carpeta"), () => analyze(tab, data.path), !!data.refuse, "fuerte"),
       tool("reglas", tr("Sus reglas"), () => go(tab, rulesOf(data.path)), !!data.refuse)], h("i"),
       !box && [icon("nueva", tr("Carpeta nueva"), create), onSome], icon("pegar", tr("Pegar (Ctrl+V)"), paste), renameTool, trash, icon("deshacer", tr("Deshacer (Ctrl+Z)"), () => undo(false)),
-      h("span", { className: "hueco" }), order, views.map(([, b]) => b), h("i"), panel),
+      h("span", { className: "hueco" }), order, views, h("i"), panel),
     box ? h("p", { className: "por-que" }, tr`Estás dentro de ${base(box.file)}.`, editable ? tr(" Puedes añadir, quitar y cambiar nombres sin extraerlo.") : box.locked ? tr(" Tiene contraseña: se pedirá al abrir o extraer algo.") : tr(" Se puede abrir y extraer, pero no cambiar."),
       box.refused ? tr` ${plural(box.refused, tr("elemento no se muestra"), tr("elementos no se muestran"))} por ser enlaces o rutas peligrosas.` : "")
       : data.refuse && h("p", { className: "por-que" }, tr`Esta carpeta no se puede ordenar. ${data.refuse}.`), notice,
@@ -1725,10 +1729,8 @@ function points(tab, copies) {
       h("p", { className: c.done ? "" : "ojo" }, c.done ? tr("Entera y comprobada") : tr("A medias: no sirve para recuperar el disco"))),
     h("div", { className: "acciones" }, c.done && h("button", { className: "boton principal", onclick: () => back(c) }, tr("Devolver")), h("button", { className: "boton", onclick: () => newTab(dir(c.dir)) }, tr("Abrir copia")), h("button", { className: "boton", onclick: () => drop(c) }, tr("Borrar copia")))));
   show(tab, tr("Puntos de restauración"), "reloj",
-    h("div", { className: "cabeza" }, h("h1", {}, tr("Puntos de restauración")),
-      h("p", { className: "tenue" }, tr("Copias de discos guardadas antes de formatearlos. Devolver una no quita nada de lo que haya después.")),
-      h("div", { className: "fila" }, h("span", { className: "tenue" }, tr("¿Quieres deshacer lo ordenado en una carpeta? Está en sus reglas.")), h("button", { className: "boton", onclick: () => go(tab, RULES) }, tr("Ir a Reglas")))),
-    h("div", { className: "cuerpo" }, items.length ? items : h("p", { className: "vacio" }, tr("Aquí aparecerán las copias que hagas antes de formatear un disco."))));
+    h("div", { className: "cabeza" }, h("h1", {}, tr("Puntos de restauración")), h("p", { className: "tenue" }, tr("Aquí se mostrarán las copias previas al formateo de un disco."))),
+    h("div", { className: "cuerpo" }, items));
   tab.shows = () => document.querySelector("dialog[open]") || go(tab, POINTS, "stay");
 }
 
@@ -1827,7 +1829,7 @@ async function rules(tab, _data, openAt = -1) {
     const mine = path != null && all.find((p) => sameDir(p.root, path));
     if (mine) { past.replaceChildren(...pastRows(tab, name, mine, () => redraw(openAt))); past.hidden = false; }
   }, toast);
-  const chip = (p, label, image) => h("button", { className: "ficha-carpeta", "aria-pressed": String(p == null ? path == null : path != null && sameDir(p, path)), title: p ?? tr("Carpetas sin reglas propias"), onclick: () => choose(p) }, image, label, book.folders.some((f) => f.auto && p != null && sameDir(f.path, p)) && h("span", { className: "tenue" }, tr("sola")));
+  const chip = (p, label, image) => h("button", { className: "ficha-carpeta", "aria-pressed": String(p == null ? path == null : path != null && sameDir(p, path)), title: p ?? tr("Carpetas sin reglas propias"), onclick: () => choose(p) }, image, label, book.folders.some((f) => f.auto && p != null && sameDir(f.path, p)) && h("span", { className: "tenue" }, tr("auto")));
   const picker = h("div", { className: "herramientas elegir" }, h("span", { className: "tenue" }, tr("Reglas de:")),
     book.folders.map((f) => chip(f.path, label(f.path), folderIcon())), path != null && !own && chip(path, name, folderIcon()), others,
     chip(null, OTHERS, glyph("cuadricula")), tool("mas", tr("Añadir carpeta"), add));
@@ -1906,7 +1908,7 @@ async function rules(tab, _data, openAt = -1) {
     toast(own.auto ? tr`Lo nuevo que llegue a ${name} se colocará solo` : tr`${name} ya no se ordena sola`);
   };
   const autoBox = own && h("div", { className: "solo" },
-    h("label", { className: "marca" }, h("input", { type: "checkbox", className: "interruptor", role: "switch", checked: own.auto, onchange: setAuto }), h("b", {}, tr`Ordenar ${name} sola`)),
+    h("label", { className: "marca" }, h("input", { type: "checkbox", className: "interruptor", role: "switch", checked: own.auto, onchange: setAuto }), h("b", {}, tr("Auto ordenado"))),
     h("p", { className: "tenue" }, own.auto
       ? tr("Activado. Lo que descargas se coloca al segundo de terminar; lo que otro programa sigue escribiendo espera un poco más. ReFile tiene que estar en marcha, aunque sea sin ventana: en Ajustes eliges si se inicia con Windows.")
       : tr`Apagado: solo se ordena cuando tú lo pides. Si lo enciendes, lo nuevo que llegue se colocará sin preguntar. Lo que ya hay no se toca, y todo se puede devolver.`),
@@ -1939,8 +1941,8 @@ async function rules(tab, _data, openAt = -1) {
 // Secciones arriba y, debajo, tarjetas con una fila por ajuste.
 const SECTIONS = [
   { id: "general", icon: "ajustes", name: tr("General"), text: tr("Cómo se abre ReFile y qué hace al cerrar la ventana."), draw: generalSettings },
-  { id: "look", icon: "tema", name: tr("Apariencia"), text: tr("Los colores y el idioma de ReFile."), draw: lookSettings },
-  { id: "auto", icon: "ordenar", name: tr("Orden automático"), text: tr("Qué carpetas colocan solas lo que les va llegando."), draw: autoSettings },
+  { id: "look", icon: "tema", name: tr("Apariencia"), text: tr("Los colores, la transparencia y el idioma de ReFile."), draw: lookSettings },
+  { id: "auto", icon: "ordenar", name: tr("Auto ordenado"), text: tr("Qué carpetas colocan solas lo que les va llegando."), draw: autoSettings },
   { id: "updates", icon: "descargas", name: tr("Actualizaciones"), text: tr("Versiones nuevas, desde las releases de GitHub."), draw: updateSettings },
   { id: "keys", icon: "teclado", name: tr("Atajos de teclado"), text: tr("Todo lo que se puede hacer sin ratón."), draw: keySettings },
   { id: "about", icon: "info", name: tr("Acerca de"), text: tr("Versión, autoría y licencia."), draw: aboutSettings },
@@ -1999,12 +2001,22 @@ function generalSettings(tab, now, reload) {
   ];
 }
 
+/** Cuánto tapa el color de la ventana lo que Windows enseña detrás. */
+const paintGlass = (v) => document.documentElement.style.setProperty("--velo", `${100 - v}%`);
+
 function lookSettings(_tab, now, reload) {
+  const said_ = h("output", { className: "cuanto", htmlFor: "cristal" }), tell = (v) => { said_.textContent = +v ? tr`${num(+v)} %` : tr("Ninguna"); };
+  let saved = now.glass;
+  const keep = async (v) => { try { await invoke("set_glass", { glass: v }); saved = v; } catch (x) { toast(x); } };
+  const glass = h("input", { type: "range", id: "cristal", min: 0, max: 100, step: 5, value: now.glass, "aria-label": tr("Transparencia"), "data-key": "cristal",
+    oninput: () => { const v = +glass.value; paintGlass(v); tell(v); if (v && !saved) keep(v); }, onchange: () => keep(+glass.value) });
+  tell(now.glass);
   const pick = (theme) => async () => { try { await invoke("set_theme", { theme }); } catch (x) { toast(x); } reload(); };
   return [h("section", { className: "bloque" }, h("h2", { id: "tema" }, tr("Tema")),
     h("div", { className: "temas", role: "radiogroup", "aria-labelledby": "tema" }, [["system", tr("El de Windows"), tr("Cambia cuando cambia Windows")], ["light", tr("Claro"), tr("Siempre claro")], ["dark", tr("Oscuro"), tr("Siempre oscuro")]].map(([id, name, text]) =>
       h("label", { className: "tema" }, h("span", { className: `mini-tema de-${id}`, "aria-hidden": "true" }, h("i"), h("i"), h("i")),
         h("span", { className: "que" }, h("input", { type: "radio", name: "tema", value: id, checked: now.theme === id, "data-key": `t-${id}`, onchange: pick(id) }), h("b", {}, name)), h("small", { className: "tenue" }, text))))),
+    card(tr("Ventana"), line(tr("Transparencia"), tr("Cuánto se ve lo que hay detrás de la ventana. Si Windows tiene apagados los efectos de transparencia, no se nota."), glass, said_)),
     card(tr("Idioma"), line(tr("Idioma de ReFile"), tr("Con el de Windows, castellano si tu Windows está en castellano, e inglés en los demás casos."),
       h("select", { "aria-label": tr("Idioma"), "data-key": "idioma", onchange: async (e) => { try { await invoke("set_language", { language: e.target.value }); location.reload(); } catch (x) { toast(x); } } },
         [["system", tr("El de Windows")], ["es", null], ["en", null]].map(([id, name]) => h("option", { value: id, selected: now.language === id }, name ?? { es: "Castellano", en: "English" }[id])))))];
@@ -2030,7 +2042,7 @@ function autoSettings(tab, now, reload) {
     card(tr("Carpetas con reglas propias"),
       folders.map((f) => h("div", { className: "ajuste" }, folderIcon(), h("div", { className: "que" }, h("b", {}, label(f.path)), h("p", { className: "tenue ruta" }, f.path)),
         h("button", { className: "boton", "data-key": `r-${f.path}`, onclick: () => go(tab, rulesOf(f.path)) }, tr("Ver reglas")),
-        h("input", { type: "checkbox", className: "interruptor", role: "switch", "aria-label": tr`Ordenar ${label(f.path)} sola`, "data-key": `a-${f.path}`, checked: f.auto, disabled: !draft.saved, onchange: change(f.path) }))),
+        h("input", { type: "checkbox", className: "interruptor", role: "switch", "aria-label": tr`Auto ordenado de ${label(f.path)}`, "data-key": `a-${f.path}`, checked: f.auto, disabled: !draft.saved, onchange: change(f.path) }))),
       !folders.length && line(tr("Ninguna carpeta tiene reglas propias"), tr("Créalas y después podrás activarla aquí.")),
       line(tr("Otra carpeta"), tr("Añádela en Reglas y dale las suyas."), h("button", { className: "boton", "data-key": "reglas", onclick: () => go(tab, RULES) }, tr("Ir a Reglas")))),
     card(tr("Avisos"), toggle("notify", tr("Avisar con una notificación"), tr("Cuando se coloca algo y no estás mirando ReFile. Desde el aviso puedes deshacerlo."), now.notify, saver(reload)("set_notify", tr("Te avisará cuando coloque algo"), tr("Ya no avisará")))),
@@ -2120,7 +2132,8 @@ document.addEventListener("keydown", (e) => {
 // La ventana no se enseña hasta que hay algo que ver; si un disco tarda en despertar, no se le espera.
 const atMost = (ms, work) => Promise.race([work, new Promise((r) => setTimeout(r, ms))]);
 let side = sidebar();
-const [{ session }] = await Promise.all([invoke("get_settings"), hearing, atMost(200, side)]);
+const [{ session, glass }] = await Promise.all([invoke("get_settings"), hearing, atMost(200, side)]);
+paintGlass(glass);
 // Vuelven las pestañas de la última vez; si no hay, la primera carpeta anclada. Lo que se haya pedido
 // ver va lo primero: las demás se leen al pulsarlas.
 const valid = (l) => l && (l.type === "dir" ? typeof l.path === "string" : ["home", "points", "rules", "bin", "settings"].includes(l.type));

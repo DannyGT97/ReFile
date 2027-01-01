@@ -107,7 +107,7 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
     let h = w.hwnd()?.0 as isize;
     let app2 = app.clone();
     app.run_on_main_thread(move || {
-        shell::hush_autoplay(h);
+        shell::answer_windows(h);
         // Abierta pero tapada, y no oculta: una ventana oculta no pinta nada.
         if *state(&app2).window.stage.lock() == Stage::Loading {
             shell::cloak(h, true);
@@ -143,7 +143,7 @@ fn present(app: &AppHandle) {
             let _ = app.emit("guardada", ());
             return;
         }
-        shell::refresh_backdrop(h); // recién creada también puede salir con el fondo del otro tema
+        shell::refresh_backdrop(h, state(&app).settings.lock().glass > 0); // recién creada también puede salir con el fondo del otro tema
         // Las pruebas, fuera de la pantalla y sin foco: el usuario puede estar usando el PC.
         if crate::unseen() {
             shell::show_far_away(h);

@@ -29,7 +29,7 @@ export async function free(port) {
 }
 /** Busca botones tapados, cortados o fuera de la ventana. Devuelve la lista de lo que esté mal. */
 export const look = `(() => {
-  const inside = [...document.querySelectorAll("dialog[open]")].at(-1) ?? document.body, out = [];
+  const inside = document.querySelector(".menu") ?? [...document.querySelectorAll("dialog[open]")].at(-1) ?? document.body, out = [];
   const shown = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 2 && r.height > 2 && s.visibility !== "hidden" && s.opacity !== "0" && r.bottom > 0 && r.top < innerHeight; };
   const name = (e) => (e.innerText || e.getAttribute("aria-label") || e.title || e.type || e.tagName).trim().replace(/\\s+/g, " ").slice(0, 40);
   const all = [...inside.querySelectorAll("button, input, select, a")].filter(shown);
@@ -48,3 +48,5 @@ export const look = `(() => {
   }
   const toast = document.getElementById("brindis"); if (!toast.hidden) { const q = toast.getBoundingClientRect(); for (const e of [...document.querySelectorAll(".mando button, .pie, .herramientas button")].filter(shown)) { const r = e.getBoundingClientRect(); if (r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top) out.push("el aviso pisa: " + name(e)); } }
   return [...new Set(out)]; })()`;
+/** Lo que se queda corto pudiendo llenar el ancho de la pantalla: tarjetas, avisos y textos. */
+export const narrow = `[...document.querySelectorAll(".ajustes > *, .tarjeta > .aviso, .cabeza > p, .solo, .solo > p, .ajuste .que > p")].filter((e) => e.offsetParent).filter((e) => { const p = e.parentElement, s = getComputedStyle(p); return p.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - e.getBoundingClientRect().width > 2; }).map((e) => (e.className || e.tagName) + ": " + e.innerText.trim().slice(0, 40))`;

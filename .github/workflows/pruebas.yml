@@ -93,6 +93,7 @@ jobs:
           Start-Process "$env:LOCALAPPDATA\ReFile\refile.exe" -ArgumentList --carpetas, si -Wait
           Start-Process "$env:LOCALAPPDATA\ReFile\refile.exe" -ArgumentList --segundo-plano
           Start-Sleep 14
+          try { ./pruebas/cristal.ps1 } catch { Write-Host "MAL   cristal: $_" }
           try { ./pruebas/apertura.ps1 -Salida "$env:TEMP\apertura" } finally {
           Get-Process refile, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force
           Start-Process "$env:LOCALAPPDATA\ReFile\uninstall.exe" -ArgumentList /S -Wait

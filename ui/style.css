@@ -1,7 +1,12 @@
-/* Estilo Windows 11 al modo de RustyFiles: Mica de fondo, un panel y casi nada de color. */
+/* Estilo Windows 11 al modo de RustyFiles: lo de detrás se intuye, un panel y casi nada de color.
+   `--velo` es cuánto lo tapa el color de la ventana; lo pone app.js según el ajuste de transparencia. */
 :root {
   color-scheme: light dark;
-  --fondo: transparent;
+  --velo: 60%;
+  --fondo: rgb(243 243 246 / var(--velo));
+  --brillo: linear-gradient(rgb(255 255 255 / .95), rgb(255 255 255 / .6));
+  --filo: rgb(255 255 255 / .9);
+  --dato: #47474d;
   --panel: rgb(255 255 255 / .55);
   --alzado: rgb(255 255 255 / .75);
   --encima: rgb(0 0 0 / .05);
@@ -20,13 +25,16 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --fondo: rgb(8 8 9 / .8);
+    --fondo: rgb(8 8 9 / var(--velo));
+    --brillo: linear-gradient(rgb(255 255 255 / .15), rgb(255 255 255 / .05));
+    --filo: rgb(255 255 255 / .2);
+    --dato: #d2d2d6;
     --panel: rgb(255 255 255 / .022);
     --alzado: rgb(255 255 255 / .09);
     --encima: rgb(255 255 255 / .055);
     --elegido: rgb(255 255 255 / .1);
     --linea: rgb(255 255 255 / .09);
-    --solido: #2a2a2d;
+    --solido: #1d1d20;
     --tinta: #f2f2f3;
     --tenue: #a9a9b0;
     --acento: #d59be8;
@@ -51,7 +59,7 @@ body.plegado #main { margin-left: 9px; }
 h1, h2 { font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; font-weight: 600; margin: 0; }
 h1 { font-size: 21px; line-height: 1.25; }
 h2 { font-size: 15px; }
-p { margin: 0; max-width: 76ch; }
+p { margin: 0; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
 .tenue { color: var(--tenue); }
@@ -81,9 +89,10 @@ progress::-webkit-progress-value { background: var(--acento); }
 #titulo { grid-area: t; display: flex; align-items: center; gap: 6px; padding: 0 0 0 9px; min-width: 0; }
 #titulo .hueco { flex: 1; align-self: stretch; min-width: 40px; }
 #pestanas { display: flex; align-self: end; gap: 2px; min-width: 0; margin-left: 4px; }
-.pestana { display: flex; align-items: center; gap: 9px; flex: 0 1 220px; width: 220px; min-width: 60px; height: 35px; padding: 0 5px 0 12px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; }
+.pestana { display: flex; align-items: center; gap: 9px; flex: 0 1 220px; width: 220px; min-width: 60px; height: 35px; padding: 0 5px 0 12px; border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; }
 .pestana:hover { background: var(--encima); }
-.pestana[aria-selected=true] { background: var(--alzado); border-color: var(--linea); }
+/* Lo elegido, como un cristal: más claro arriba y con el filo encendido. */
+.pestana[aria-selected=true], #lado button[aria-current=true] { background: var(--brillo); border-color: var(--linea); box-shadow: inset 0 1px 0 var(--filo); }
 .pestana > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pestana .icono { width: 24px; height: 24px; }
 .pestana .icono svg { width: 12px; height: 12px; }
@@ -104,19 +113,20 @@ progress::-webkit-progress-value { background: var(--acento); }
 .migas > svg { width: 10px; height: 10px; color: var(--tenue); }
 .pildora input { border: 0; background: none; outline: 0; padding: 0 6px; }
 .migas input { flex: 1; }
+.pildora > svg { color: var(--tenue); margin: 0 6px 0 2px; }
 .filtro { width: 150px; border-left: 1px solid var(--linea) !important; border-radius: 0; padding-left: 12px !important; }
 
 /* Lateral */
-#lado { grid-area: l; padding: 4px 9px 9px; display: flex; flex-direction: column; overflow-y: auto; }
+#lado { grid-area: l; padding: 4px 9px 9px; display: flex; flex-direction: column; overflow-y: auto; scrollbar-gutter: stable; }
+#lado:not(:hover, :focus-within)::-webkit-scrollbar-thumb { background: none; }
 #lado h2 { font: 600 12px/1 "Segoe UI Variable Small", "Segoe UI", sans-serif; color: var(--tenue); padding: 16px 8px 8px; }
-#lado button { width: 100%; height: 34px; display: flex; align-items: center; gap: 9px; text-align: left; border: 1px solid transparent; border-radius: 9px; padding: 0 8px; }
+#lado button { width: 100%; height: 34px; display: flex; align-items: center; gap: 9px; text-align: left; border: 1px solid transparent; border-radius: 10px; padding: 0 8px; }
 #lado button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #lado button svg { color: var(--acento); }
 #discos button { height: 40px; display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 3px 9px; align-content: center; }
 #discos svg { grid-row: 1 / 3; align-self: center; color: inherit !important; }
 #discos progress { height: 2px; }
 #lado button:hover { background: var(--encima); }
-#lado button[aria-current=true] { background: var(--alzado); border-color: var(--linea); }
 #fijos { margin-top: auto; border-top: 1px solid var(--linea); padding-top: 7px; }
 #lado #fijos svg { color: inherit; }
 
@@ -144,13 +154,13 @@ kbd { font: 12px "Segoe UI", sans-serif; color: var(--tenue); }
 .herramienta.fuerte { font-weight: 600; }
 .herramienta.fuerte svg { color: var(--acento); }
 .herramientas .marca { padding: 0 8px; }
-.por-que { padding: 8px 18px; border-bottom: 1px solid var(--linea); color: var(--tenue); max-width: none; }
+.por-que { padding: 8px 18px; border-bottom: 1px solid var(--linea); color: var(--tenue); }
 .cabeza { padding: 18px 20px 14px; display: flex; flex-direction: column; gap: 6px; }
 .cuerpo { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 16px; }
 .fila { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .aviso { background: var(--aviso); border-radius: 6px; padding: 9px 13px; }
 .aviso.fila { justify-content: space-between; margin-top: 6px; }
-.aviso.mal { background: var(--mal); border-radius: 6px; padding: 9px 13px; max-width: none; }
+.aviso.mal { background: var(--mal); border-radius: 6px; padding: 9px 13px; }
 .pie { padding: 7px 14px; border-top: 1px solid var(--linea); color: var(--tenue); font-size: 12.5px; }
 .vacio { padding: 40px 20px; color: var(--tenue); }
 
@@ -168,7 +178,7 @@ kbd { font: 12px "Segoe UI", sans-serif; color: var(--tenue); }
 .lista .archivo[aria-selected=true] { background: var(--elegido); }
 .lista:focus-visible .archivo[aria-selected=true] { box-shadow: inset 0 0 0 1px var(--acento); }
 .archivo .nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.archivo .d { color: var(--tenue); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.archivo .d { color: var(--dato); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .archivo .tam { text-align: right; }
 .oculto { opacity: .5; }
 .ico { stroke: none; }
@@ -192,6 +202,7 @@ kbd { font: 12px "Segoe UI", sans-serif; color: var(--tenue); }
 .ficha-mini .mini { border-radius: 4px; }
 .ficha-mini .nombre { font-size: 12px; line-height: 17px; text-align: center; max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; align-self: start; }
 .herramientas .hueco { flex: 1; }
+.lista-abajo { width: auto; display: flex; align-items: center; gap: 5px; padding: 0 7px; } .lista-abajo svg + svg { width: 9px; height: 9px; stroke-width: 2.4; color: var(--tenue); }
 .herramientas select { height: 30px; padding: 3px 6px; }
 .icono[aria-pressed=true] { background: var(--elegido); color: var(--acento); }
 
@@ -281,7 +292,7 @@ input[type=password] { border: 1px solid var(--linea); background: var(--alzado)
 .indice button:hover { background: var(--encima); }
 .indice button[aria-current=true] { background: var(--elegido); font-weight: 600; }
 .ajustes { display: flex; flex-direction: column; gap: 20px; padding: 18px 24px 28px; }
-.ajustes > * { width: 100%; max-width: 780px; }
+.ajustes > * { width: 100%; }
 .ajustes > header { display: grid; gap: 4px; }
 .bloque { display: grid; gap: 8px; }
 .bloque h2 { font-size: 13.5px; }
@@ -292,6 +303,7 @@ input[type=password] { border: 1px solid var(--linea); background: var(--alzado)
 .ajuste b { font-weight: 600; }
 .ajuste > :is(.boton, input, svg) { flex: none; }
 label.ajuste:hover:not(:has(:disabled)) { background: var(--encima); }
+.ajuste input[type=range] { width: 200px; accent-color: var(--acento); } .cuanto { min-width: 58px; text-align: right; font-variant-numeric: tabular-nums; color: var(--tenue); }
 .ajuste .mal { color: var(--peligro); }
 .destacado { padding: 16px; } .destacado img { width: 52px; height: 52px; } .destacado b { font-size: 16px; }
 .tarjeta > .aviso { border-radius: 0; padding: 10px 16px; margin: 0; }
