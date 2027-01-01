@@ -17,6 +17,8 @@ if (-not $Instalador -or -not (Test-Path -LiteralPath $Instalador)) { throw "No 
 $exe = "$env:LOCALAPPDATA\ReFile\refile.exe"
 $antes = if (Test-Path $exe) { (Get-Item $exe).VersionInfo.ProductVersion } else { "ninguna" }
 # El instalador cierra el que esté abierto. /R lo vuelve a abrir, como cuando se actualiza solo.
-Start-Process $Instalador -ArgumentList "/S", "/R" -Wait
+# Sin -Wait: esperaría también a ese ReFile, o sea, a que lo cerraras.
+$p = Start-Process $Instalador -ArgumentList "/S", "/R" -PassThru
+if (-not $p.WaitForExit(120000)) { throw "El instalador no acaba" }
 if (-not (Test-Path $exe)) { throw "No se ha instalado" }
 Write-Host "ReFile: de $antes a $((Get-Item $exe).VersionInfo.ProductVersion), del $((Get-Item $exe).LastWriteTime.ToString('dd/MM HH:mm'))"
