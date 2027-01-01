@@ -27,7 +27,8 @@ $exe = (Resolve-Path target\debug\refile.exe).Path
 Test-Formato "exFAT rápido" @{ FS = "exFAT"; NOMBRE = "FOTOS" }
 Test-Formato "NTFS rápido, pidiendo permiso a Windows" @{ FS = "NTFS"; NOMBRE = "Mis cosas de ñandú"; REFILE_EXE = $exe }
 Test-Formato "FAT32 rápido" @{ FS = "FAT32"; NOMBRE = "" }
-Test-Formato "NTFS completo" @{ FS = "NTFS"; NOMBRE = "ENTERO"; COMPLETO = "1"; REFILE_EXE = $exe }
+Test-Formato "exFAT completo" @{ FS = "exFAT"; NOMBRE = "ENTERO"; COMPLETO = "1" }
+Test-Formato "NTFS completo, pidiendo permiso a Windows" @{ FS = "NTFS"; NOMBRE = "ENTERO"; COMPLETO = "1"; REFILE_EXE = $exe }
 Set-Content V:\abierto.txt "x"
 $abierto = [IO.File]::Open("V:\abierto.txt", "Open", "ReadWrite", "None")
 Test-Formato "con un archivo abierto, no" @{ FS = "NTFS"; NOMBRE = "NO"; EN_USO = "1" }
