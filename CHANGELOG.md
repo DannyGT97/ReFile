@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Opening a folder with ReFile fully closed no longer adds an extra Home tab.
+
 ## 0.2.0
 
 - ReFile can open your folders, Win+E, the Recycle Bin and This PC instead of File Explorer. Off by default, only in the installed version, and undone when you turn it off or uninstall.

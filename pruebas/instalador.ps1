@@ -77,6 +77,8 @@ Start-Process "C:\Windows"
 $es = '*`[Windows *`]*>>*assembly*'
 $v = Get-Shown $es; Write-Host "      carpeta: $v"
 Confirm-That "una carpeta se abre en ReFile" ($v -like $es)
+# Con ReFile cerrado lo arranca Windows: no puede aparecer nada que no se haya pedido.
+Confirm-That "y sin pestañas de más" ($v -notlike "*Home *")
 Confirm-That "y no en el Explorador" ((Get-Explorers).Count -eq 0)
 Write-Host "      Explorador: $((Get-Explorers) -join '; ')"
 # Nace tapada mientras pinta (14 = DWMWA_CLOAKED): hay que ver que se destapa y coge el foco.
