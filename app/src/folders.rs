@@ -219,6 +219,10 @@ pub enum Asked {
 
 /// Qué pide la línea de órdenes. El primero es el propio programa, como en `std::env::args`.
 pub fn asked(args: &[String], cwd: &Path) -> Option<Asked> {
+    // Lo ha arrancado Windows para darle un recado: añade por su cuenta «-Embedding», que no es una carpeta.
+    if args.iter().any(|a| a == verb::SERVER) {
+        return None;
+    }
     // «"C:\"» llega como «C:"»: para Windows, `\"` es una comilla escrita.
     let text = args.iter().skip(1).find(|a| !a.starts_with("--"))?.trim_end_matches('"').trim();
     if text.is_empty() {
@@ -343,6 +347,7 @@ mod tests {
         assert_eq!(ask("::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"), Some(Asked::Place(Place::Home)));
         assert_eq!(ask("::{26EE0668-A00A-44D7-9371-BEB064C98683}"), Some(Asked::Foreign("::{26EE0668-A00A-44D7-9371-BEB064C98683}".into())));
         assert_eq!(ask("--segundo-plano"), None);
+        assert_eq!(asked(&["refile.exe".into(), verb::SERVER.into(), "-Embedding".into()], t.path()), None, "así lo arranca Windows");
         assert_eq!(asked(&["refile.exe".into()], t.path()), None);
     }
 }

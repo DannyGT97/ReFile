@@ -3,6 +3,9 @@
 ## 0.3.0
 
 - Format a drive, internal or external, as NTFS, exFAT or FAT32. ReFile asks you to type the name of the drive, never offers the Windows drive, and checks again that it is the same one right before starting.
+## 0.2.1
+
+- Opening a folder with ReFile fully closed no longer adds an extra Home tab.
 
 ## 0.2.0
 
