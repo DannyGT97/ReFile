@@ -2,3 +2,5 @@
 *.ps1 text eol=crlf
 *.png binary
 *.ico binary
+# GitHub cuenta los idiomas del programa, no los de sus pruebas.
+pruebas/** linguist-detectable=false

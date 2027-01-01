@@ -11,6 +11,7 @@ pub mod auto;
 pub mod bin;
 pub mod checkpoint;
 pub mod files;
+pub mod format;
 pub mod guard;
 pub mod lang;
 pub mod mark;

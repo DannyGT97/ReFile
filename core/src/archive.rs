@@ -876,6 +876,10 @@ impl Shelf {
     pub fn forget(&self, file: &Path) {
         self.open.lock().unwrap().retain(|(_, o)| crate::guard::key(&o.file) != crate::guard::key(file));
     }
+    /// Suelta los comprimidos abiertos de ese disco.
+    pub fn close(&self, letter: char) {
+        self.open.lock().unwrap().retain(|(_, o)| winfs::drive_letter(&o.file) != Some(letter));
+    }
     pub fn unlock(&self, file: &Path, password: &str) -> Result<(), Failure> {
         open(file, Some(password))?.locked()?;
         self.passwords.lock().unwrap().insert(crate::guard::key(file), password.into());

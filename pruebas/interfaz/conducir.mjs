@@ -27,3 +27,24 @@ export async function connect(port = +process.env.PUERTO || 9333) {
 export async function free(port) {
   for (let i = 0; i < 100; i++) { try { await fetch(`http://127.0.0.1:${port}/json`); } catch { return; } await new Promise((r) => setTimeout(r, 100)); }
 }
+/** Busca botones tapados, cortados o fuera de la ventana. Devuelve la lista de lo que esté mal. */
+export const look = `(() => {
+  const inside = [...document.querySelectorAll("dialog[open]")].at(-1) ?? document.body, out = [];
+  const shown = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 2 && r.height > 2 && s.visibility !== "hidden" && s.opacity !== "0" && r.bottom > 0 && r.top < innerHeight; };
+  const name = (e) => (e.innerText || e.getAttribute("aria-label") || e.title || e.type || e.tagName).trim().replace(/\\s+/g, " ").slice(0, 40);
+  const all = [...inside.querySelectorAll("button, input, select, a")].filter(shown);
+  for (const e of all) {
+    const r = e.getBoundingClientRect(); let box = r, p = e.parentElement; // lo que se ve de él, descontando lo que recortan los de fuera
+    let [l, tp, rt, b] = [r.left, r.top, r.right, r.bottom], scrolls = false;
+    for (; p; p = p.parentElement) { const s = getComputedStyle(p); if (s.overflowX !== "visible" || s.overflowY !== "visible") { const q = p.getBoundingClientRect(); if (/auto|scroll/.test(s.overflowY + s.overflowX)) scrolls = true; l = Math.max(l, q.left); tp = Math.max(tp, q.top); rt = Math.min(rt, q.right); b = Math.min(b, q.bottom); } }
+    // Lo que pasa por debajo de una barra fija al desplazarse no está tapado: basta con desplazarse.
+    for (const bar of e.closest(".vista")?.querySelectorAll(".mando, .titulos") ?? []) if (getComputedStyle(bar).position === "sticky" && !bar.contains(e)) { const q = bar.getBoundingClientRect(); scrolls = true; if (bar.matches(".mando")) b = Math.min(b, q.top); else if (q.top <= tp + 2) tp = Math.max(tp, q.bottom); }
+    if (rt - l < 3 || b - tp < 3) { if (!scrolls) out.push("cortado del todo: " + name(e)); continue; }
+    if (!scrolls && (r.right > innerWidth + 1 || r.left < -1 || r.bottom > innerHeight + 1)) out.push("se sale: " + name(e));
+    // Se mira el centro y las cuatro esquinas de lo visible: ahí tiene que estar él y no otra cosa.
+    const dx = Math.min(8, (rt - l) / 4), dy = Math.min(6, (b - tp) / 4);
+    for (const [x, y] of [[(l + rt) / 2, (tp + b) / 2], [l + dx, tp + dy], [rt - dx, tp + dy], [l + dx, b - dy], [rt - dx, b - dy]]) { const hit = document.elementFromPoint(x, y); if (hit && hit !== e && !e.contains(hit) && !hit.contains(e) && !hit.closest("label")?.contains(e)) { out.push("tapado: " + name(e) + " por " + (hit.id || hit.className || hit.tagName)); break; } }
+    if (e.tagName === "BUTTON" && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).textOverflow !== "ellipsis" && ![...e.querySelectorAll("*")].some((x) => getComputedStyle(x).textOverflow === "ellipsis")) out.push("texto cortado: " + name(e));
+  }
+  const toast = document.getElementById("brindis"); if (!toast.hidden) { const q = toast.getBoundingClientRect(); for (const e of [...document.querySelectorAll(".mando button, .pie, .herramientas button")].filter(shown)) { const r = e.getBoundingClientRect(); if (r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top) out.push("el aviso pisa: " + name(e)); } }
+  return [...new Set(out)]; })()`;

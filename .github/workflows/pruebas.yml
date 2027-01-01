@@ -45,6 +45,10 @@ jobs:
           key: ${{ steps.guardado.outputs.cache-primary-key }}
       - name: Pruebas
         run: cargo test --workspace
+      # Un disco virtual que se crea y se tira aquí. En ningún otro sitio se formatea nada.
+      - name: Formatear de verdad
+        if: ${{ !cancelled() }}
+        run: ./pruebas/formatear.ps1
       # Las mismas que en el PC: node pruebas/espacio.mjs
       - name: Interfaz, en el espacio de pruebas
         if: ${{ !cancelled() }}

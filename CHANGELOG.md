@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+
+- Format a drive, internal or external, as NTFS, exFAT or FAT32. ReFile asks you to type the name of the drive, never offers the Windows drive, and checks again that it is the same one right before starting.
+
 ## 0.2.0
 
 - ReFile can open your folders, Win+E, the Recycle Bin and This PC instead of File Explorer. Off by default, only in the installed version, and undone when you turn it off or uninstall.

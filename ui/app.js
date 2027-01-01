@@ -33,7 +33,7 @@ function explained(x) {
   else if (x && typeof x === "object") for (const [k, v] of Object.entries(x)) typeof v === "string" ? ["why", "reason", "refuse", "error", "label"].includes(k) && (x[k] = said(v)) : explained(v);
   return x;
 }
-const WORDY = new Set(["analyze", "apply", "restore", "undo", "undo_tidied", "paste", "transfer_to", "recycle_spares", "bin_restore", "bin_erase", "update_state", "update_check"]);
+const WORDY = new Set(["analyze", "apply", "restore", "undo", "undo_tidied", "paste", "transfer_to", "recycle_spares", "bin_restore", "bin_erase", "update_state", "update_check", "format_drives"]);
 const invoke = !words ? raw : async (command, args) => {
   let r;
   try { r = await raw(command, args); } catch (e) { throw said(e); }
@@ -443,6 +443,7 @@ async function step(from, to) {
   chrome();
 }
 const parentOf = (path) => { const p = path.replace(/\\+$/, "").split("\\"); return p.length < 2 ? null : p.length === 2 ? `${p[0]}\\` : p.slice(0, -1).join("\\"); };
+const isDrive = (path) => /^[a-z]:\\?$/i.test(path);
 /** Clic normal: aquí. Con Ctrl o el botón central: en otra pestaña. Botón derecho: menú. */
 const link = (loc, pinned, disc) => ({
   onclick: (e) => (e.ctrlKey ? newTab(loc) : go(active, loc)),
@@ -452,7 +453,8 @@ const link = (loc, pinned, disc) => ({
     [tr("Abrir en el otro panel"), "dos", () => { const t = top(active); return t.second ? go(otherPane(active), loc) : split(t, loc); }],
     ...(loc.type !== "dir" ? [] : ["-", pinned != null && [pinned ? tr("Desanclar") : tr("Anclar en el lateral"), "anclar", () => pin(loc.path, !pinned)],
       [tr("Ver qué ocupa espacio"), "mapa", () => seeUsage(active, loc.path)], [tr("Buscar archivos repetidos"), "repetidos", () => seeRepeated(active, loc.path)], disc && [tr("Expulsar la imagen"), "sacar", () => eject(disc)], "-",
-      [tr("Ver en el Explorador de Windows"), "fuera", () => invoke("reveal", { path: loc.path }).catch(toast)], [tr("Propiedades"), "info", () => invoke("properties", { path: loc.path }).catch(toast)]]),
+      [tr("Ver en el Explorador de Windows"), "fuera", () => invoke("reveal", { path: loc.path }).catch(toast)], [tr("Propiedades"), "info", () => invoke("properties", { path: loc.path }).catch(toast)],
+      ...(isDrive(loc.path) && !disc ? ["-", [tr("Formatear"), "disco", () => formatDisk(loc.path[0])]] : [])]),
   ]),
   ...(loc.type === "dir" ? { "data-drop": loc.path } : {}),
 });
@@ -616,7 +618,76 @@ function home(tab, p) {
       h("div", { className: "unidades" }, [...p.folders, ...p.pins].map((f) => h("button", { className: "unidad", ...link(dir(f.path)), title: f.path }, glyph(FOLDER_GLYPH[f.name] ?? "carpeta"), h("span", {}, p.pins.includes(f) ? f.name : tr(f.name))))),
       h("h2", {}, tr("Discos")),
       h("div", { className: "unidades" }, p.volumes.map((v) => h("button", { className: "unidad", ...link(dir(`${v.letter}:\\`)) }, glyph("disco"), h("span", {}, `${v.label || tr("Disco local")} (${v.letter}:)`),
-        h("progress", { max: v.total || 1, value: v.total - v.free, "aria-label": tr("Espacio ocupado") }), h("small", {}, tr`${size(v.free)} libres de ${size(v.total)}`))))));
+        h("progress", { max: v.total || 1, value: v.total - v.free, "aria-label": tr("Espacio ocupado") }), h("small", {}, tr`${size(v.free)} libres de ${size(v.total)}`)))),
+      h("div", { className: "fila bajo-discos" }, h("button", { className: "boton", onclick: () => formatDisk() }, tr("Formatear un disco")))));
+}
+
+// ── Formatear ────────────────────────────────────────────
+/** Lo único de ReFile sin vuelta atrás: se enseña qué disco es y hay que escribir su nombre. */
+async function formatDisk(letter) {
+  let all;
+  try { all = await invoke("format_drives"); } catch (e) { return toast(e); }
+  if (!all.length) return toast(tr("No se ha encontrado ningún disco"));
+  let it = all.find((x) => x.drive.letter === letter?.toUpperCase()) ?? all.find((x) => !x.refuse) ?? all[0];
+  const named = (x) => `${x.drive.label || tr("Disco local")} (${x.drive.letter}:)`;
+  const disk = h("select", { id: "f-disco", onchange: () => { it = all[disk.value]; draw(); } }, all.map((x, i) => h("option", { value: i, selected: x === it }, `${named(x)}, ${size(x.drive.total)}, ${x.external ? tr("externo") : tr("interno")}`)));
+  const fs = h("select", { id: "f-sistema", onchange: check }), name = h("input", { id: "f-nombre", type: "text", autocomplete: "off", spellcheck: false });
+  const how = h("select", { id: "f-modo" }, h("option", { value: "" }, tr("Rápido, unos segundos")), h("option", { value: "1" }, tr("Completo, revisa todo el disco y puede tardar horas")));
+  const typed = h("input", { id: "f-confirmar", type: "text", autocomplete: "off", spellcheck: false, oninput: check, onkeydown: (e) => e.key === "Enter" && e.preventDefault() });
+  const facts = h("div", { className: "cosas" }), rest = h("div", { className: "cosas" }), wrong = h("p", { className: "ojo", role: "alert", hidden: true });
+  const act = h("button", { className: "boton principal grave", type: "button", onclick: start }, ""), cancel = h("button", { className: "boton", type: "button", autofocus: true, onclick: () => d.close() }, tr("Cancelar"));
+  const row = (text, el) => [h("label", { htmlFor: el.id }, text), el];
+  const d = h("dialog", { className: "opciones formatear", "aria-label": tr("Formatear un disco") }, h("h2", {}, tr("Formatear un disco")),
+    h("div", { className: "lote" }, row(tr("Disco"), disk)), facts, rest, wrong, h("div", { className: "fila" }, cancel, h("span", { className: "hueco" }), act));
+  function check() { act.disabled = !!it.refuse || typed.value.trim() !== it.password; }
+  function draw() {
+    const { drive } = it;
+    wrong.hidden = true;
+    act.textContent = tr`Formatear ${`${drive.letter}:`}`;
+    facts.replaceChildren(...(it.refuse ? [h("p", { className: "ojo" }, tr`No se puede formatear. ${it.refuse}.`)] : [
+      h("p", {}, h("b", {}, drive.model || tr("Disco sin nombre")), tr`, ${it.external ? tr("externo") : tr("interno")}, de ${size(drive.total)}. ${drive.filesystem ? tr`Tiene ${size(drive.used)} ocupados.` : tr("Está sin formato.")}`),
+      it.holds.length > 0 && h("p", { className: "ruta" }, tr("Dentro hay: "), it.holds.join(", "), it.more > 0 && tr` y ${num(it.more)} más`),
+      !it.external && h("p", { className: "ojo" }, tr("Es un disco interno de este PC: asegúrate de que no lo usa ningún programa ni juego instalado.")),
+      drive.neighbours.length > 0 && h("p", { className: "tenue" }, tr`En el mismo aparato está ${drive.neighbours.map((l) => `${l}:`).join(", ")}, que no se toca.`)].filter(Boolean)));
+    fs.replaceChildren(...it.choices.map((c) => h("option", { value: c }, c)));
+    name.value = drive.label;
+    how.value = typed.value = "";
+    rest.replaceChildren(...(it.refuse ? [] : [h("div", { className: "lote" }, row(tr("Formato"), fs), row(tr("Nombre"), name), row(tr("Modo"), how)),
+      h("p", { className: "aviso mal" }, h("b", {}, tr("Se borrará todo lo que hay en este disco.")), " ", tr("No pasa por la papelera: ni Ctrl+Z ni los puntos de restauración pueden recuperarlo.")),
+      h("label", { htmlFor: typed.id }, tr("Para confirmarlo, escribe "), h("b", { className: "ruta" }, it.password)), typed]));
+    check();
+  }
+  async function start() {
+    if (act.disabled) return;
+    act.disabled = disk.disabled = cancel.disabled = true;
+    wrong.hidden = true;
+    const { drive } = it, root = `${drive.letter}:`, here = named(it);
+    for (const p of panes()) if (p.loc?.path?.toUpperCase().startsWith(root)) await go(p, HOME, "stay");
+    const bar = h("progress", { max: 100, "aria-label": tr("Avance del formateo") }), text = h("p", { className: "tenue" }, tr("Windows te pedirá permiso de administrador."));
+    const hide = h("button", { className: "boton", type: "button", onclick: () => d.close() }, tr("Seguir por detrás"));
+    const before = [...d.children];
+    d.replaceChildren(h("h2", {}, tr`Formateando ${here}`), bar, text, h("div", { className: "fila" }, h("span", { className: "hueco" }), hide));
+    const off = await listen("formato", ({ payload }) => { if (payload.letter !== drive.letter || !payload.percent) return; bar.value = payload.percent; text.textContent = tr`${num(payload.percent)} %. No desconectes el disco.`; });
+    try {
+      await invoke("format_drive", { drive, filesystem: fs.value, label: name.value, full: !!how.value, typed: typed.value });
+      d.close();
+      toast(tr`${root} está formateado y listo para usar`);
+      await sidebar();
+      for (const p of panes()) if (p.loc?.type === "home") await go(p, HOME, "stay");
+      chrome();
+    } catch (e) {
+      if (!d.open) return toast(e);
+      d.replaceChildren(...before);
+      disk.disabled = cancel.disabled = false;
+      wrong.textContent = `${e}.`;
+      wrong.hidden = false;
+      check();
+    } finally { off(); }
+  }
+  draw();
+  document.body.append(d);
+  d.addEventListener("close", () => d.remove(), { once: true });
+  d.showModal();
 }
 
 // ── Copiar, mover y deshacer ─────────────────────────────
@@ -936,8 +1007,13 @@ function explorer(tab, data, pick) {
     const q = found ? "" : filter.value.toLowerCase();
     const { col, up } = look.sort;
     const names = found ? (a, b) => byName(a.name, b.name) : (a, b) => a.n - b.n;
-    if (col === "type") for (const i of found ?? items) i.type = typeOf(i);
-    const by = col === "name" ? names : col === "type" ? (a, b) => (a.type === b.type ? 0 : byName(a.type, b.type)) : col === "size" ? (a, b) => (weight(a) ?? -1) - (weight(b) ?? -1) : (a, b) => a[col] - b[col];
+    if (col === "type") { // hay pocas clases: se ordenan ellas y luego se comparan números
+      const all = found ?? items, kinds = new Map();
+      for (const i of all) kinds.set((i.type = typeOf(i)), 0);
+      [...kinds.keys()].sort(byName).forEach((k, n) => kinds.set(k, n));
+      for (const i of all) i.rank = kinds.get(i.type);
+    }
+    const by = col === "name" ? names : col === "type" ? (a, b) => a.rank - b.rank : col === "size" ? (a, b) => (weight(a) ?? -1) - (weight(b) ?? -1) : (a, b) => a[col] - b[col];
     shown = (found ?? items).filter((i) => !q || i.name.toLowerCase().includes(q)).sort((a, b) => b.dir - a.dir || (up ? 1 : -1) * by(a, b) || names(a, b));
     chosen.clear();
     cells.clear();
