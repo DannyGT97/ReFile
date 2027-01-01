@@ -47,6 +47,8 @@ foreach ($tema in "dark", "light") {
         # Otro programa activo, sin tapar ReFile: la barra de tareas.
         [void][Prueba.Cristal]::SetForegroundWindow([Prueba.Cristal]::FindWindowW("Shell_TrayWnd", [NullString]::Value)); Start-Sleep 1
         $q = Get-Diferencia "$tema-$cuanto-sin-foco"; Write-Host "      $tema, $cuanto %, otro delante: diferencia $q ($colores), delante: $([Prueba.Cristal]::GetForegroundWindow() -eq $w)"
+        # Sin gráfica, como en GitHub, Windows pinta liso aunque tenga los efectos encendidos: ahí solo vale el 0 %.
+        if ($cuanto -and -not $d -and -not $q) { Write-Host "      este Windows no difumina: sin comprobar al $cuanto %"; continue }
         $ok = if ($cuanto) { $d -gt $antes -and [Math]::Abs($d - $q) -le 6 } else { $d -le 3 -and $q -le 3 }
         Write-Host "$(if ($ok) { 'ok   ' } else { 'MAL  ' }) transparencia al $cuanto % en $tema"; $antes = $d
     }

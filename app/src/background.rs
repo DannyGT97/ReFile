@@ -312,13 +312,13 @@ fn change(core: &Core, edit: impl FnOnce(&mut Settings)) -> Result<(), String> {
 }
 
 #[derive(Serialize)]
-pub struct Status { theme: Look, glass: u8, language: Tongue, stay: bool, remember: bool, updates: bool, notify: bool, session: serde_json::Value, autostart: bool, blocked: bool, version: String }
+pub struct Status { theme: Look, glass: u8, see_through: bool, language: Tongue, stay: bool, remember: bool, updates: bool, notify: bool, session: serde_json::Value, autostart: bool, blocked: bool, version: String }
 
 #[tauri::command]
 pub async fn get_settings(app: AppHandle, core: tauri::State<'_, Arc<Core>>) -> Result<Status, String> {
     let s = core.settings.lock().clone();
     let session = if s.remember { s.session } else { serde_json::Value::Null };
-    Ok(Status { theme: s.theme, glass: s.glass.min(100), language: s.language, stay: s.stay, remember: s.remember, updates: s.updates, notify: s.notify, session, autostart: shell::autostart(), blocked: shell::autostart_blocked(), version: app.package_info().version.to_string() })
+    Ok(Status { theme: s.theme, glass: s.glass.min(100), see_through: shell::see_through(), language: s.language, stay: s.stay, remember: s.remember, updates: s.updates, notify: s.notify, session, autostart: shell::autostart(), blocked: shell::autostart_blocked(), version: app.package_info().version.to_string() })
 }
 
 #[tauri::command]
@@ -439,6 +439,7 @@ pub async fn open_page(page: String) -> Result<(), String> {
     let url = match page.as_str() {
         "inicio" => "ms-settings:startupapps",
         "iconos" => "ms-settings:taskbar",
+        "colores" => "ms-settings:colors",
         "proyecto" => "https://github.com/DannyGT97/ReFile",
         "versiones" => "https://github.com/DannyGT97/ReFile/releases",
         "licencia" => "https://github.com/DannyGT97/ReFile/blob/main/LICENSE",

@@ -2002,13 +2002,14 @@ function generalSettings(tab, now, reload) {
 }
 
 /** Cuánto tapa el color de la ventana lo que Windows enseña detrás. */
-const paintGlass = (v) => document.documentElement.style.setProperty("--velo", `${100 - v}%`);
+/** `seen`: si Windows tiene encendidos sus efectos; sin ellos no hay nada que dejar ver. */
+const paintGlass = (v, seen = true) => document.documentElement.style.setProperty("--velo", `${100 - (seen ? v : 0)}%`);
 
 function lookSettings(_tab, now, reload) {
   const said_ = h("output", { className: "cuanto", htmlFor: "cristal" }), tell = (v) => { said_.textContent = +v ? tr`${num(+v)} %` : tr("Ninguna"); };
   let saved = now.glass;
   const keep = async (v) => { try { await invoke("set_glass", { glass: v }); saved = v; } catch (x) { toast(x); } };
-  const glass = h("input", { type: "range", id: "cristal", min: 0, max: 100, step: 5, value: now.glass, "aria-label": tr("Transparencia"), "data-key": "cristal",
+  const glass = h("input", { type: "range", id: "cristal", min: 0, max: 100, step: 5, value: now.glass, disabled: !now.see_through, "aria-label": tr("Transparencia"), "data-key": "cristal",
     oninput: () => { const v = +glass.value; paintGlass(v); tell(v); if (v && !saved) keep(v); }, onchange: () => keep(+glass.value) });
   tell(now.glass);
   const pick = (theme) => async () => { try { await invoke("set_theme", { theme }); } catch (x) { toast(x); } reload(); };
@@ -2016,7 +2017,8 @@ function lookSettings(_tab, now, reload) {
     h("div", { className: "temas", role: "radiogroup", "aria-labelledby": "tema" }, [["system", tr("El de Windows"), tr("Cambia cuando cambia Windows")], ["light", tr("Claro"), tr("Siempre claro")], ["dark", tr("Oscuro"), tr("Siempre oscuro")]].map(([id, name, text]) =>
       h("label", { className: "tema" }, h("span", { className: `mini-tema de-${id}`, "aria-hidden": "true" }, h("i"), h("i"), h("i")),
         h("span", { className: "que" }, h("input", { type: "radio", name: "tema", value: id, checked: now.theme === id, "data-key": `t-${id}`, onchange: pick(id) }), h("b", {}, name)), h("small", { className: "tenue" }, text))))),
-    card(tr("Ventana"), line(tr("Transparencia"), tr("Cuánto se ve lo que hay detrás de la ventana. Si Windows tiene apagados los efectos de transparencia, no se nota."), glass, said_)),
+    card(tr("Ventana"), line(tr("Transparencia"), tr("Cuánto se ve lo que hay detrás de la ventana."), glass, said_),
+      !now.see_through && h("div", { className: "aviso fila" }, h("span", {}, tr("Windows tiene apagados los efectos de transparencia.")), h("button", { className: "boton", onclick: openPage("colores") }, tr("Encenderlos en Windows")))),
     card(tr("Idioma"), line(tr("Idioma de ReFile"), tr("Con el de Windows, castellano si tu Windows está en castellano, e inglés en los demás casos."),
       h("select", { "aria-label": tr("Idioma"), "data-key": "idioma", onchange: async (e) => { try { await invoke("set_language", { language: e.target.value }); location.reload(); } catch (x) { toast(x); } } },
         [["system", tr("El de Windows")], ["es", null], ["en", null]].map(([id, name]) => h("option", { value: id, selected: now.language === id }, name ?? { es: "Castellano", en: "English" }[id])))))];
@@ -2132,8 +2134,10 @@ document.addEventListener("keydown", (e) => {
 // La ventana no se enseña hasta que hay algo que ver; si un disco tarda en despertar, no se le espera.
 const atMost = (ms, work) => Promise.race([work, new Promise((r) => setTimeout(r, ms))]);
 let side = sidebar();
-const [{ session, glass }] = await Promise.all([invoke("get_settings"), hearing, atMost(200, side)]);
-paintGlass(glass);
+const [{ session, glass, see_through }] = await Promise.all([invoke("get_settings"), hearing, atMost(200, side)]);
+paintGlass(glass, see_through);
+// Se pueden encender o apagar en Windows con ReFile abierto: se mira al volver a él.
+addEventListener("focus", () => invoke("get_settings").then((s) => paintGlass(s.glass, s.see_through), () => {}));
 // Vuelven las pestañas de la última vez; si no hay, la primera carpeta anclada. Lo que se haya pedido
 // ver va lo primero: las demás se leen al pulsarlas.
 const valid = (l) => l && (l.type === "dir" ? typeof l.path === "string" : ["home", "points", "rules", "bin", "settings"].includes(l.type));
