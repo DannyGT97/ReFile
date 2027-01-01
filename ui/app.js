@@ -216,7 +216,7 @@ async function busy(title, stoppable, command, args) {
 listen("ordenado", ({ payload: { root, moved, point } }) => {
   const [from, to] = moved[0];
   const back = async () => {
-    try { const r = await invoke("undo_tidied", { points: [point] }); toast(r.failed.length ? tr`${files(r.failed.length)} sin poder volver. Mira Puntos de restauración` : tr`${files(r.restored)} de vuelta en ${label(root)}`); } catch (e) { toast(e); }
+    try { const r = await invoke("undo_tidied", { points: [point] }); toast(r.failed.length ? tr`${files(r.failed.length)} sin poder volver. Mira las Reglas de ${label(root)}` : tr`${files(r.restored)} de vuelta en ${label(root)}`); } catch (e) { toast(e); }
     returned();
   };
   toast(moved.length === 1 ? tr`${base(from)} se ha colocado en ${label(root)} › ${to.split("\\").slice(0, -1).join(" › ")}` : tr`${files(moved.length)} de ${label(root)} se han colocado solos`, [tr("Deshacer"), back]);
@@ -414,7 +414,7 @@ async function go(tab, loc, mode, pick) {
   if (!tab) return newTab(loc); // recién enseñada, aún no hay ninguna pestaña
   let data;
   const load = {
-    dir: () => withKey(() => invoke("list_dir", { path: loc.path })), points: () => Promise.all([invoke("checkpoints"), invoke("rescues")]), rules: loadRules, home: () => invoke("places"), format: () => invoke("format_drives"), bin: () => invoke("bin_list"), settings: async () => ({ ...(await invoke("get_settings")), folders: await invoke("folders_state") }),
+    dir: () => withKey(() => invoke("list_dir", { path: loc.path })), points: () => invoke("rescues"), rules: loadRules, home: () => invoke("places"), format: () => invoke("format_drives"), bin: () => invoke("bin_list"), settings: async () => ({ ...(await invoke("get_settings")), folders: await invoke("folders_state") }),
     usage: async () => ((await invoke("usage_known", { root: loc.path })) ? invoke : (c, a) => busy(tr("Midiendo carpetas"), true, c, a))("usage", { root: loc.path, path: loc.at, again: !!loc.fresh || mode === "again" }), repeated: () => findRepeated(loc.path),
   };
   try { data = await load[loc.type](); } catch (e) {
@@ -735,7 +735,7 @@ async function carry(command, args) {
 async function undo(redo) {
   try {
     const r = await busy(redo ? tr("Rehaciendo") : tr("Deshaciendo"), false, "undo", { redo });
-    if (!r) toast(redo ? tr("No hay nada que rehacer") : tr("No hay nada que deshacer. Las limpiezas se deshacen en Puntos de restauración"));
+    if (!r) toast(redo ? tr("No hay nada que rehacer") : tr("No hay nada que deshacer. Lo ordenado en una carpeta se deshace en sus Reglas"));
     else if (r.failed.length) await ask(tr`${r.label}: no se ha podido ${redo ? tr("rehacer") : tr("deshacer")} todo`, h("ul", {}, r.failed.slice(0, 200).map((f) => h("li", { className: "ruta" }, tr`${f.path}: ${f.why}`))), tr("Entendido"), tr("Cerrar"));
     else toast(tr`${redo ? tr("Rehecho") : tr("Deshecho")}: ${r.label.toLowerCase()}`);
   } catch (e) { toast(e); }
@@ -1630,7 +1630,7 @@ function result(tab, p, r) {
       h("h1", {}, r.cancelled ? tr`Cancelado tras mover ${files(r.moved)}` : tr`${files(r.moved)} en su sitio`),
       r.missing.length
         ? h("p", { className: "aviso mal" }, tr`No se localizan ${files(r.missing.length)}: ${r.missing.join(", ")}. Otro programa los ha movido durante la limpieza.`)
-        : h("p", {}, r.moved ? tr("Comprobado uno a uno: no falta ninguno. Puedes deshacerlo ahora o más tarde desde Puntos de restauración.") : tr("No se ha movido nada.")),
+        : h("p", {}, r.moved ? tr("Comprobado uno a uno: no falta ninguno. Puedes deshacerlo ahora o más tarde desde sus Reglas.") : tr("No se ha movido nada.")),
       h("div", { className: "fila" }, h("button", { className: "boton principal", onclick: () => go(tab, dir(p.root), "stay") }, tr`Ver ${label(p.root)}`), r.moved > 0 && undo)),
     h("div", { className: "cuerpo" }, problems(tr`${files(r.skipped.length)} sin mover`, r.skipped)));
 }
@@ -1690,23 +1690,8 @@ function binView(tab, list) {
 }
 
 // ── Puntos de restauración ───────────────────────────────
-const STATUS = {
-  applied: [tr("Aplicada"), ""], interrupted: [tr("Se cortó a medias: puedes volver atrás"), "ojo"], restored: [tr("Deshecha"), ""],
-  partly_restored: [tr("Deshecha en parte: puedes repetirlo"), "ojo"], untouched: [tr("Cancelada antes de mover nada"), ""],
-};
-
-/** Lo común de los dos apartados: los de ordenar recuerdan de dónde salió cada archivo; los de formatear son copias. */
-function pointsPage(tab, text, extra, items, none) {
-  const disks = tab.loc.page === "disks";
-  show(tab, tr("Puntos de restauración"), "reloj",
-    h("div", { className: "cabeza" }, h("h1", {}, tr("Puntos de restauración")),
-      h("div", { className: "conmutador apartados", role: "tablist" }, [[false, tr("Carpetas ordenadas")], [true, tr("Discos formateados")]].map(([d, name]) => h("button", { role: "tab", "aria-selected": String(d === disks), onclick: () => go(tab, d ? { ...POINTS, page: "disks" } : POINTS, "stay") }, name))),
-      h("p", { className: "tenue" }, text), extra),
-    h("div", { className: "cuerpo" }, items.length ? items : h("p", { className: "vacio" }, none)));
-  tab.shows = () => document.querySelector("dialog[open]") || go(tab, tab.loc, "stay");
-}
-
-function diskPoints(tab, copies) {
+/** Copias de discos hechas antes de formatearlos. Lo ordenado en una carpeta se deshace en sus reglas. */
+function points(tab, copies) {
   const named = (c) => `${c.drive.label || tr("Disco local")} (${c.drive.letter}:)`;
   const again = () => tab.loc?.type === "points" && go(tab, tab.loc, "stay");
   const back = async (c) => {
@@ -1725,50 +1710,17 @@ function diskPoints(tab, copies) {
     try { await busy(tr("Enviando a la papelera"), false, "rescue_drop", { dir: c.dir }); toast(tr("Copia enviada a la papelera")); } catch (e) { toast(e); }
     again();
   };
-  pointsPage(tab, tr("Antes de formatear un disco se puede guardar una copia de todo lo que había. Devolverla no quita nada de lo que haya después."), null, copies.map((c) => h("article", { className: "punto" },
+  const items = copies.map((c) => h("article", { className: "punto" },
     h("time", {}, day.format(c.created_ms), h("span", {}, hour.format(c.created_ms))),
     h("div", {}, h("p", { className: "ruta" }, named(c), h("span", { className: "tenue" }, c.drive.model ? ` ${c.drive.model}` : "")), h("p", { className: "ruta tenue" }, c.dir), h("p", { className: "tenue" }, tr`${files(c.files)}, ${size(c.bytes)}.`),
       h("p", { className: c.done ? "" : "ojo" }, c.done ? tr("Entera y comprobada") : tr("A medias: no sirve para recuperar el disco"))),
-    h("div", { className: "acciones" }, c.done && h("button", { className: "boton principal", onclick: () => back(c) }, tr("Devolver")), h("button", { className: "boton", onclick: () => newTab(dir(c.dir)) }, tr("Abrir copia")), h("button", { className: "boton", onclick: () => drop(c) }, tr("Borrar copia"))))),
-    tr("Aquí aparecerán las copias que hagas antes de formatear un disco."));
-}
-
-function points(tab, [list, copies]) {
-  if (tab.loc.page === "disks") return diskPoints(tab, copies);
-  const held = list.filter((c) => c.quarantine_files);
-  const heldFiles = held.reduce((t, c) => t + c.quarantine_files, 0);
-  const heldSize = held.reduce((t, c) => t + c.quarantine_size, 0);
-  const empty = async (some, count, bytes) => {
-    const lost = some.some((c) => !["restored", "untouched"].includes(c.status) && !c.backup_size);
-    const body = [h("p", {}, tr`${files(count)} (${size(bytes)}) irán a la papelera de Windows. El espacio se libera cuando la vacíes.`),
-      lost && h("p", {}, tr("Si después vuelves atrás, esos archivos tendrás que recuperarlos antes de la papelera. El resto volverá igual."))];
-    if (await ask(tr("Vaciar la cuarentena"), body.filter(Boolean), tr("Vaciar cuarentena"))) discard(some, "quarantine", tr("Cuarentena vaciada: los archivos están en la papelera"));
-  };
-  const dropCopy = async (c) => {
-    const body = [h("p", {}, tr`La copia (${size(c.backup_size)}) irá a la papelera de Windows. El espacio se libera cuando la vacíes.`), h("p", {}, tr("Tus archivos no se tocan. Podrás volver atrás igualmente, salvo que se estropee el disco o borres alguno."))];
-    if (await ask(tr("Borrar la copia de seguridad"), body, tr("Borrar copia"))) discard([c], "backup", tr("Copia enviada a la papelera"));
-  };
-  const discard = async (some, what, text) => {
-    try { await busy(tr("Enviando a la papelera"), false, "discard", { ids: some.map((c) => c.id), what }); toast(text); } catch (e) { toast(e); }
-    if (same(tab.loc, POINTS)) go(tab, POINTS, "stay");
-  };
-  const open = (label, path) => h("button", { className: "boton", onclick: () => invoke("open_path", { path }).catch(toast) }, label);
-  pointsPage(tab, tr("Antes de cada limpieza se anota dónde estaba cada archivo. Volver a un punto no borra lo que hayas creado o cambiado después."),
-      heldFiles > 0 && h("div", { className: "fila" }, h("span", {}, tr`En cuarentena: ${files(heldFiles)}, ${size(heldSize)}`), h("button", { className: "boton", onclick: () => empty(held, heldFiles, heldSize) }, tr("Vaciar toda la cuarentena"))),
-    list.filter((c) => !c.auto || c.moved + c.quarantined).map((c) => {
-      const [label, cls] = STATUS[c.status];
-      const active = !["restored", "untouched"].includes(c.status);
-      return h("article", { className: "punto" },
-        h("time", {}, day.format(c.created_ms), h("span", {}, hour.format(c.created_ms))),
-        h("div", {}, c.auto && c.sample ? h("p", { className: "ruta" }, c.sample[0], h("span", { className: "tenue" }, c.moved + c.quarantined > 1 ? tr` y ${num(c.moved + c.quarantined - 1)} más, solos` : tr(" se colocó solo en ")), c.moved + c.quarantined > 1 ? "" : c.sample[1].split("\\").slice(0, -1).join(" › ") || tr("la cuarentena")) : null,
-          h("p", { className: c.auto ? "ruta tenue" : "ruta" }, c.root),
-          h("p", { className: "tenue" }, tr`${plural(c.moved, tr("movido"), tr("movidos"))}, ${num(c.quarantined)} a cuarentena${c.quarantined && !c.quarantine_files && c.status !== "restored" ? tr(" (vaciada)") : ""}. ${c.backup_size ? tr`Copia de seguridad de ${size(c.backup_size)}` : tr("Sin copia de seguridad")}.`),
-          h("p", { className: cls }, label)),
-        h("div", { className: "acciones" },
-          active && h("button", { className: "boton principal", onclick: () => restore(tab, c.id) }, c.auto ? tr("Devolver") : tr("Volver atrás")),
-          c.quarantine_files > 0 && [open(tr("Abrir cuarentena"), c.quarantine), h("button", { className: "boton", onclick: () => empty([c], c.quarantine_files, c.quarantine_size) }, tr("Vaciar cuarentena"))],
-          c.backup_size > 0 && [open(tr("Abrir copia"), c.backup), h("button", { className: "boton", onclick: () => dropCopy(c) }, tr("Borrar copia"))]));
-    }), tr("Aún no has ordenado ninguna carpeta. Abre una y pulsa «Ordenar esta carpeta»."));
+    h("div", { className: "acciones" }, c.done && h("button", { className: "boton principal", onclick: () => back(c) }, tr("Devolver")), h("button", { className: "boton", onclick: () => newTab(dir(c.dir)) }, tr("Abrir copia")), h("button", { className: "boton", onclick: () => drop(c) }, tr("Borrar copia")))));
+  show(tab, tr("Puntos de restauración"), "reloj",
+    h("div", { className: "cabeza" }, h("h1", {}, tr("Puntos de restauración")),
+      h("p", { className: "tenue" }, tr("Copias de discos guardadas antes de formatearlos. Devolver una no quita nada de lo que haya después.")),
+      h("div", { className: "fila" }, h("span", { className: "tenue" }, tr("¿Quieres deshacer lo ordenado en una carpeta? Está en sus reglas.")), h("button", { className: "boton", onclick: () => go(tab, RULES) }, tr("Ir a Reglas")))),
+    h("div", { className: "cuerpo" }, items.length ? items : h("p", { className: "vacio" }, tr("Aquí aparecerán las copias que hagas antes de formatear un disco."))));
+  tab.shows = () => document.querySelector("dialog[open]") || go(tab, POINTS, "stay");
 }
 
 async function restore(tab, id) {
@@ -1785,9 +1737,9 @@ async function restore(tab, id) {
   try { r = await busy(tr("Devolviendo archivos a su sitio"), false, "restore", { id }); } catch (e) { return toast(e); }
   show(tab, tr("De vuelta"), "reloj",
     h("div", { className: "cabeza" }, h("h1", {}, tr`${files(r.restored)} de vuelta`),
-      h("p", {}, r.failed.length ? tr("Algunos no han podido volver. Corrige lo que se indica y repítelo desde Puntos de restauración.") : tr("Todo está como antes de la limpieza."),
+      h("p", {}, r.failed.length ? tr("Algunos no han podido volver. Corrige lo que se indica y repítelo desde las Reglas de la carpeta.") : tr("Todo está como antes de la limpieza."),
         r.from_backup ? tr` ${files(r.from_backup)} ${r.from_backup === 1 ? "se ha" : "se han"} recuperado de la copia de seguridad.` : ""),
-      h("div", { className: "fila" }, h("button", { className: "boton principal", onclick: () => go(tab, dir(own.root)) }, tr`Ver ${label(own.root)}`), h("button", { className: "boton", onclick: () => go(tab, POINTS) }, tr("Puntos de restauración")))),
+      h("div", { className: "fila" }, h("button", { className: "boton principal", onclick: () => go(tab, dir(own.root)) }, tr`Ver ${label(own.root)}`), h("button", { className: "boton", onclick: () => go(tab, rulesOf(own.root)) }, tr("Ver sus reglas")))),
     h("div", { className: "cuerpo" }, problems(tr("No han podido volver"), r.failed), problems(tr("Han vuelto con otro nombre o necesitan revisión"), r.renamed)));
 }
 
@@ -1810,6 +1762,38 @@ async function loadRules() {
   }
 }
 
+/** Filas para volver atrás: toda la carpeta de una vez, y lo que ReFile guarda de ella. */
+function pastRows(tab, name, p, again) {
+  const act = (run) => async () => { try { await run(); } catch (e) { toast(e); } again(); };
+  const back = async () => {
+    const all = tr`Todo lo ordenado desde el ${day.format(p.since_ms)} (${files(p.files)})`, once = tr`Solo la última vez, ${short.format(p.last_ms)} (${files(p.last_files)})`;
+    const how = h("select", { id: "hasta-donde", "aria-label": tr("Hasta dónde volver") }, h("option", { value: "" }, all), p.last_files < p.files && h("option", { value: "1" }, once));
+    if (!(await ask(tr`Dejar ${name} como estaba`, [h("p", {}, tr("Cada archivo vuelve al sitio y al nombre que tenía. Lo que hayas creado o cambiado después no se toca, y ReFile no volverá a mover solo lo que devuelva.")), how], tr("Devolver")))) return;
+    const r = await busy(tr("Devolviendo archivos a su sitio"), false, "undo_folder", { root: p.root, last: !!how.value });
+    returned();
+    toast(tr`${files(r.restored)} de vuelta en ${name}`);
+    const bad = [...r.failed, ...r.renamed];
+    if (bad.length) await ask(r.failed.length ? tr("Algunos no han podido volver") : tr("Han vuelto con otro nombre o necesitan revisión"), h("ul", {}, bad.slice(0, 200).map((f) => h("li", { className: "ruta" }, tr`${f.path}: ${f.why}`))), tr("Entendido"), tr("Cerrar"));
+  };
+  const empty = async () => {
+    if (await ask(tr("Vaciar la cuarentena"), [h("p", {}, tr`${files(p.quarantine_files)} (${size(p.quarantine_size)}) irán a la papelera de Windows. El espacio se libera cuando la vacíes.`), h("p", {}, tr("Si después vuelves atrás, esos archivos tendrás que recuperarlos antes de la papelera. El resto volverá igual."))], tr("Vaciar cuarentena"))) {
+      await busy(tr("Enviando a la papelera"), false, "discard", { ids: p.with_quarantine, what: "quarantine" });
+      toast(tr("Cuarentena vaciada: los archivos están en la papelera"));
+    }
+  };
+  const drop = async () => {
+    if (await ask(tr("Borrar la copia de seguridad"), [h("p", {}, tr`La copia (${size(p.backup_size)}) irá a la papelera de Windows. El espacio se libera cuando la vacíes.`), h("p", {}, tr("Tus archivos no se tocan. Podrás volver atrás igualmente, salvo que se estropee el disco o borres alguno."))], tr("Borrar copia"))) {
+      await busy(tr("Enviando a la papelera"), false, "discard", { ids: p.with_backup, what: "backup" });
+      toast(tr("Copia enviada a la papelera"));
+    }
+  };
+  return [
+    p.files > 0 && line(tr("Dejarla como estaba"), tr`ReFile ha colocado ${files(p.files)} desde el ${day.format(p.since_ms)}.${p.stuck ? tr` ${num(p.stuck)} no se han podido devolver: los moviste o borraste después.` : ""}`, h("button", { className: "boton", onclick: act(back) }, tr("Volver atrás"))),
+    p.quarantine_files > 0 && line(tr("En cuarentena"), tr`${files(p.quarantine_files)}, ${size(p.quarantine_size)}`, h("button", { className: "boton", onclick: () => newTab(dir(p.quarantine)) }, tr("Abrir cuarentena")), h("button", { className: "boton", onclick: act(empty) }, tr("Vaciar cuarentena"))),
+    p.backup_size > 0 && line(tr("Copia de seguridad"), tr`Ocupa ${size(p.backup_size)} en otro disco.`, h("button", { className: "boton", onclick: act(drop) }, tr("Borrar copia"))),
+  ].filter(Boolean);
+}
+
 async function rules(tab, _data, openAt = -1) {
   const { book } = draft;
   // Sin carpeta elegida se entra por la primera.
@@ -1827,15 +1811,22 @@ async function rules(tab, _data, openAt = -1) {
       if (r) r[1] ? toast(tr`${label(r[0])} no se puede ordenar. ${r[1]}.`) : create(r[0]);
     } catch (e) { toast(e); }
   };
+  // Lo ordenado en esta carpeta, junto: se pide aparte para que las reglas salgan al momento.
+  const past = h("div", { className: "tarjeta", hidden: true }), others = h("span", { className: "elegir mas-carpetas" });
+  invoke("folder_pasts").then((all) => {
+    for (const p of all) if (!book.folders.some((f) => sameDir(f.path, p.root)) && !(path != null && sameDir(path, p.root))) others.append(chip(p.root, label(p.root), folderIcon()));
+    const mine = path != null && all.find((p) => sameDir(p.root, path));
+    if (mine) { past.replaceChildren(...pastRows(tab, name, mine, () => redraw(openAt))); past.hidden = false; }
+  }, toast);
   const chip = (p, label, image) => h("button", { className: "ficha-carpeta", "aria-pressed": String(p == null ? path == null : path != null && sameDir(p, path)), title: p ?? tr("Carpetas sin reglas propias"), onclick: () => choose(p) }, image, label, book.folders.some((f) => f.auto && p != null && sameDir(f.path, p)) && h("span", { className: "tenue" }, tr("sola")));
   const picker = h("div", { className: "herramientas elegir" }, h("span", { className: "tenue" }, tr("Reglas de:")),
-    book.folders.map((f) => chip(f.path, label(f.path), folderIcon())), path != null && !own && chip(path, name, folderIcon()),
+    book.folders.map((f) => chip(f.path, label(f.path), folderIcon())), path != null && !own && chip(path, name, folderIcon()), others,
     chip(null, OTHERS, glyph("cuadricula")), tool("mas", tr("Añadir carpeta"), add));
 
   if (!list) {
     return show(tab, tr("Reglas"), "reglas", picker, h("div", { className: "cabeza" }, h("h1", {}, tr`Reglas de ${name}`),
       h("p", {}, tr`${name} no tiene reglas propias. Mientras tanto, al ordenarla se usan las de «${OTHERS}».`),
-      h("div", { className: "fila" }, h("button", { className: "boton principal", onclick: () => create(path) }, tr`Crear reglas para ${name}`), h("button", { className: "boton", onclick: () => choose(null) }, tr`Ver las de «${OTHERS}»`))));
+      h("div", { className: "fila" }, h("button", { className: "boton principal", onclick: () => create(path) }, tr`Crear reglas para ${name}`), h("button", { className: "boton", onclick: () => choose(null) }, tr`Ver las de «${OTHERS}»`)), past));
   }
 
   const words = (s) => s.split(/[,;]+/).map((x) => x.trim()).filter(Boolean);
@@ -1920,6 +1911,7 @@ async function rules(tab, _data, openAt = -1) {
       h("p", {}, path == null ? tr("Se usan al ordenar una carpeta que no tenga reglas propias.") : tr`Solo se usan al ordenar ${name}. Las demás carpetas no se tocan.`),
       path != null && h("p", { className: "tenue ruta" }, path),
       autoBox,
+      past,
       pick && example(),
       !on && h("div", { className: "aviso fila" }, h("span", {}, list.length ? tr("Estas reglas están todas apagadas: ReFile no clasificará ningún archivo.") : tr("No hay ninguna regla: ReFile no clasificará ningún archivo.")), h("button", { className: "boton", onclick: factory }, tr("Volver a las de fábrica")))),
     h("div", { className: "cuerpo", oninput: check },
@@ -2033,7 +2025,7 @@ function autoSettings(tab, now, reload) {
       !folders.length && line(tr("Ninguna carpeta tiene reglas propias"), tr("Créalas y después podrás activarla aquí.")),
       line(tr("Otra carpeta"), tr("Añádela en Reglas y dale las suyas."), h("button", { className: "boton", "data-key": "reglas", onclick: () => go(tab, RULES) }, tr("Ir a Reglas")))),
     card(tr("Avisos"), toggle("notify", tr("Avisar con una notificación"), tr("Cuando se coloca algo y no estás mirando ReFile. Desde el aviso puedes deshacerlo."), now.notify, saver(reload)("set_notify", tr("Te avisará cuando coloque algo"), tr("Ya no avisará")))),
-    h("p", { className: "tenue" }, tr("Solo se coloca lo que llega nuevo. Lo que ya había no se toca, y cada cambio se puede devolver desde Puntos de restauración.")),
+    h("p", { className: "tenue" }, tr("Solo se coloca lo que llega nuevo. Lo que ya había no se toca, y todo se puede devolver desde las Reglas de la carpeta.")),
   ];
 }
 

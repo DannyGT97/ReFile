@@ -17,7 +17,7 @@ mod wmi;
 use refile_core::bin::{self, Emptied, Trashed};
 use refile_core::archive::{self, Change, Failure, Format, Shelf};
 use refile_core::auto::Auto;
-use refile_core::checkpoint::{ApplyReport, Kept as Leftover, Problem, RestoreReport, Store, Summary, write_durable};
+use refile_core::checkpoint::{ApplyReport, Kept as Leftover, Past, Problem, RestoreReport, Store, Summary, write_durable};
 use refile_core::files::{self, Action, History, Item, Undone, Weight};
 use refile_core::guard::Guard;
 use refile_core::plan::{Kind, Options, Plan, build};
@@ -824,12 +824,6 @@ fn cancel(core: Shared<'_>) {
 }
 
 #[tauri::command]
-async fn checkpoints(core: Shared<'_>) -> Result<Vec<Summary>, String> {
-    let core = core.inner().clone();
-    quick(move || Ok(core.store.list())).await
-}
-
-#[tauri::command]
 async fn restore_chain(core: Shared<'_>, id: String) -> Result<Vec<Summary>, String> {
     let core = core.inner().clone();
     quick(move || core.store.chain(&id)).await
@@ -839,6 +833,25 @@ async fn restore_chain(core: Shared<'_>, id: String) -> Result<Vec<Summary>, Str
 async fn restore(app: AppHandle, core: Shared<'_>, id: String) -> Result<RestoreReport, String> {
     heavy(app, core.inner().clone(), move |core, job| {
         let report = core.store.restore(&id, job);
+        core.absorb_all();
+        core.history.lock().clear(); // sus rutas ya no valen
+        report
+    })
+    .await
+}
+
+/// Lo ordenado en cada carpeta, junto.
+#[tauri::command]
+async fn folder_pasts(core: Shared<'_>) -> Result<Vec<Past>, String> {
+    let core = core.inner().clone();
+    quick(move || Ok(core.store.past())).await
+}
+
+/// Deja una carpeta como antes de ordenarla, o como antes de la última vez.
+#[tauri::command]
+async fn undo_folder(app: AppHandle, core: Shared<'_>, root: PathBuf, last: bool) -> Result<RestoreReport, String> {
+    heavy(app, core.inner().clone(), move |core, job| {
+        let report = core.store.undo_folder(&root, last, job);
         core.absorb_all();
         core.history.lock().clear(); // sus rutas ya no valen
         report
@@ -1003,7 +1016,7 @@ fn main() {
         })
         .manage(Arc::new(core))
         .invoke_handler(tauri::generate_handler![
-            places, list_dir, open_path, reveal, new_folder, rename, recycle, clip_files, paste, transfer_to, taken, drag_out, bin_list, bin_restore, bin_erase, undo, search, stop_search, measure, stamps, read_text, properties, open_with, terminal, unlock, extract, peek_inside, compress, usage, usage_known, usage_tick, usage_forget, archive_remove, archive_rename, archive_add, mount, eject, repeated, recycle_spares, analyze, apply, cancel, checkpoints, restore_chain, restore, discard, get_rules, pick_folder, background::get_settings, background::set_stay, background::set_remember, background::save_session, background::pin, background::set_autostart, background::open_page, folders::folders_state, folders::set_folders, folders::set_folder_menu, background::set_updates, background::set_notify, background::note, background::open_log, background::undo_tidied, background::bound, window::ready, window::window_open, log::trace_page, background::set_theme, background::set_language, background::language, updates::update_state, updates::update_check, updates::update_install, default_rules, save_rules, format::format_drives, format::format_drive, format::rescue_drive, format::rescues, format::rescue_back, format::rescue_drop
+            places, list_dir, open_path, reveal, new_folder, rename, recycle, clip_files, paste, transfer_to, taken, drag_out, bin_list, bin_restore, bin_erase, undo, search, stop_search, measure, stamps, read_text, properties, open_with, terminal, unlock, extract, peek_inside, compress, usage, usage_known, usage_tick, usage_forget, archive_remove, archive_rename, archive_add, mount, eject, repeated, recycle_spares, analyze, apply, cancel, restore_chain, restore, folder_pasts, undo_folder, discard, get_rules, pick_folder, background::get_settings, background::set_stay, background::set_remember, background::save_session, background::pin, background::set_autostart, background::open_page, folders::folders_state, folders::set_folders, folders::set_folder_menu, background::set_updates, background::set_notify, background::note, background::open_log, background::undo_tidied, background::bound, window::ready, window::window_open, log::trace_page, background::set_theme, background::set_language, background::language, updates::update_state, updates::update_check, updates::update_install, default_rules, save_rules, format::format_drives, format::format_drive, format::rescue_drive, format::rescues, format::rescue_back, format::rescue_drop
         ])
         .setup(move |app| {
             let temp = app.state::<Arc<Core>>().temp();

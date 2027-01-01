@@ -152,6 +152,9 @@ pub struct Summary {
     pub status: Status,
     pub moved: usize,
     pub quarantined: usize,
+    /// Movidos que aún no han vuelto, y de ellos los que se intentó devolver y no se pudo.
+    pub left: usize,
+    pub stuck: usize,
     pub backup: Option<PathBuf>,
     pub quarantine: PathBuf,
     /// Lo que ocupan ahora mismo en el disco.
@@ -161,6 +164,34 @@ pub struct Summary {
     pub quarantine_size: u64,
     pub quarantine_files: usize,
     pub backup_size: u64,
+}
+
+/// Todo lo ordenado en una carpeta.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Past {
+    pub root: PathBuf,
+    /// Archivos que volverían, desde cuándo, y los de la última vez.
+    pub files: usize,
+    /// De ellos, los que ya se intentó devolver sin éxito: se borraron o se movieron a mano.
+    pub stuck: usize,
+    pub since_ms: i64,
+    pub last_files: usize,
+    pub last_ms: i64,
+    pub quarantine_files: usize,
+    pub quarantine_size: u64,
+    pub backup_size: u64,
+    /// Carpeta con las cuarentenas, para abrirla.
+    pub quarantine: Option<PathBuf>,
+    /// Puntos que guardan algo, para poder vaciarlo.
+    pub with_quarantine: Vec<String>,
+    pub with_backup: Vec<String>,
+}
+
+impl Summary {
+    /// Todavía se puede deshacer.
+    pub fn active(&self) -> bool {
+        !matches!(self.status, Status::Restored | Status::Untouched)
+    }
 }
 
 pub struct Store {
@@ -241,7 +272,10 @@ impl Store {
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .collect();
         ids.sort();
-        ids.into_iter().rev().filter_map(|id| {
+        ids.reverse();
+        // Abrir cada archivo cuesta unos milisegundos con el antivirus mirando: de uno en uno, 300 puntos son segundos.
+        together(&ids, |id| {
+            let id = id.clone();
             let cp = self.load(&id).ok()?;
             let log = self.log(&id);
             let count = |k| cp.ops.iter().filter(|o| o.kind == k && log.moved.contains(&o.id)).count();
@@ -250,10 +284,11 @@ impl Store {
             Some(Summary {
                 quarantine_files, quarantine_size, backup_size, auto: cp.auto,
                 sample: cp.ops.first().map(|o| (o.from.clone(), o.to.clone())),
+                left: log.moved.difference(&log.restored).count(), stuck: log.failed.len(),
                 status: log.status(), moved: count(Kind::Move), quarantined: count(Kind::Quarantine),
                 id, created_ms: cp.created_ms, root: cp.root, backup: cp.backup, quarantine: cp.quarantine,
             })
-        }).collect()
+        })
     }
 
     /// Mueve los `selected` de la propuesta. `backup` es la carpeta raíz donde copiar antes.
@@ -470,6 +505,67 @@ impl Store {
         Ok(report)
     }
 
+    /// Lo ordenado en cada carpeta, junto: cuánto hay que devolver y qué ocupa lo guardado.
+    pub fn past(&self) -> Vec<Past> {
+        let mut all: Vec<Past> = vec![];
+        for s in self.list() {
+            let files = if s.active() { s.left } else { 0 };
+            if files == 0 && s.quarantine_files == 0 && s.backup_size == 0 {
+                continue;
+            }
+            let at = all.iter().position(|p| guard::key(&p.root) == guard::key(&s.root)).unwrap_or_else(|| {
+                all.push(Past { root: s.root.clone(), ..Default::default() });
+                all.len() - 1
+            });
+            let p = &mut all[at];
+            if files > 0 {
+                if p.files == 0 {
+                    (p.last_files, p.last_ms) = (files, s.created_ms);
+                }
+                p.files += files;
+                p.stuck += s.stuck;
+                p.since_ms = s.created_ms; // vienen de la más reciente a la más antigua
+            }
+            p.quarantine_files += s.quarantine_files;
+            p.quarantine_size += s.quarantine_size;
+            p.backup_size += s.backup_size;
+            if s.quarantine_files > 0 {
+                p.with_quarantine.push(s.id.clone());
+                p.quarantine = s.quarantine.parent().map(Path::to_path_buf);
+            }
+            if s.backup_size > 0 {
+                p.with_backup.push(s.id);
+            }
+        }
+        all
+    }
+
+    /// Deja la carpeta como antes de ordenarla nunca, o como antes de la última vez. Una sola pasada: deshacer
+    /// punto por punto leería todos los demás en cada uno.
+    pub fn undo_folder(&self, root: &Path, only_last: bool, job: &Job) -> Result<RestoreReport, String> {
+        let _lock = self.lock()?;
+        let here = |s: &Summary| guard::key(&s.root) == guard::key(root);
+        let all: Vec<Summary> = self.list().into_iter().filter(|s| s.active() && s.left > 0).collect();
+        let mut wanted: HashSet<String> = all.iter().filter(|s| here(s)).take(if only_last { 1 } else { usize::MAX }).map(|s| s.id.clone()).collect();
+        // Ordenar después una carpeta de dentro o de fuera pudo llevarse esos mismos archivos más lejos: también se deshace.
+        let Some(first) = wanted.iter().min().cloned() else { return Err("En esta carpeta no hay nada que devolver".into()) };
+        let known: HashMap<String, Checkpoint> = together(&wanted.iter().cloned().collect::<Vec<_>>(), |id| Some((id.clone(), self.load(id).ok()?))).into_iter().collect();
+        let mine: HashSet<u64> = known.values().flat_map(|c| c.ops.iter().map(|o| o.ident.index)).collect();
+        for s in all.iter().filter(|s| !here(s) && s.id > first && (guard::within(&s.root, root) || guard::within(root, &s.root))) {
+            if self.load(&s.id).is_ok_and(|c| c.ops.iter().any(|o| mine.contains(&o.ident.index))) {
+                wanted.insert(s.id.clone());
+            }
+        }
+        let mut report = RestoreReport::default();
+        for s in all.iter().filter(|s| wanted.contains(&s.id)) {
+            match known.get(&s.id) {
+                Some(cp) => self.restore_one(cp, &mut report, job)?,
+                None => self.restore_one(&self.load(&s.id)?, &mut report, job)?,
+            }
+        }
+        Ok(report)
+    }
+
     fn restore_one(&self, cp: &Checkpoint, report: &mut RestoreReport, job: &Job) -> Result<(), String> {
         let past = self.log(&cp.id);
         let mut log = self.writer(&cp.id).map_err(|e| format!("No se puede abrir el registro: {}", explain(&e)))?;
@@ -543,6 +639,20 @@ impl Store {
         report.restored += 1;
         Ok(true)
     }
+}
+
+/// Hace algo con cada uno a la vez y devuelve los resultados en el mismo orden.
+fn together<T: Sync, R: Send>(items: &[T], each: impl Fn(&T) -> Option<R> + Sync) -> Vec<R> {
+    let done = std::sync::Mutex::new(Vec::with_capacity(items.len()));
+    let numbered: Vec<(usize, &T)> = items.iter().enumerate().collect();
+    crate::transfer::parallel(&numbered, crate::transfer::workers(false), |(i, t)| {
+        if let Some(r) = each(t) {
+            done.lock().unwrap().push((*i, r));
+        }
+    });
+    let mut done = done.into_inner().unwrap();
+    done.sort_by_key(|d| d.0);
+    done.into_iter().map(|d| d.1).collect()
 }
 
 /// Archivos y bytes que hay dentro, sin seguir enlaces.

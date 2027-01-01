@@ -118,7 +118,7 @@ fn keep(core: Option<&Core>) -> Vec<Keep> {
         let root = PathBuf::from(format!("{}:\\", v.letter));
         let copies = std::fs::read_dir(&root).into_iter().flatten().flatten().map(|e| e.path())
             .find(|p| p.file_name().is_some_and(|n| is_ours(n)) && std::fs::read_dir(p).is_ok_and(|mut d| d.next().is_some()));
-        all.extend(copies.map(|p| (p, "Aquí hay copias de tus puntos de restauración. Bórralas antes desde Puntos de restauración")));
+        all.extend(copies.map(|p| (p, "Aquí hay copias de seguridad de ReFile. Bórralas antes, desde las Reglas de su carpeta o desde Puntos de restauración")));
     }
     all
 }
