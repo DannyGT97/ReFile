@@ -135,8 +135,10 @@ Confirm-That "se actualiza abierto, sin preguntar, y vuelve" ((Get-Process refil
 Confirm-That "y las carpetas se siguen abriendo con él" (Test-Path $orden)
 # De una de prueba a la publicada, que es anterior (probar.ps1 -Volver): tiene que abrir bien con los mismos datos.
 $publicada = "$env:TEMP\publicada.exe"
-Invoke-WebRequest "https://github.com/DannyGT97/ReFile/releases/latest/download/ReFile-installer.exe" -OutFile $publicada
 $antes = (Get-Item "$carpeta\refile.exe").VersionInfo.ProductVersion
+# La última estable que no sea esta misma: si se publica mientras corre la prueba, «la última» ya es la que se prueba.
+$otra = (Invoke-RestMethod "https://api.github.com/repos/DannyGT97/ReFile/releases?per_page=30") | Where-Object { -not $_.prerelease -and $_.tag_name -ne "v$antes" } | Select-Object -First 1
+Invoke-WebRequest "https://github.com/DannyGT97/ReFile/releases/download/$($otra.tag_name)/ReFile-installer.exe" -OutFile $publicada
 & "$PSScriptRoot\..\probar.ps1" -Instalador $publicada; Start-Sleep 12
 $ahora = (Get-Item "$carpeta\refile.exe").VersionInfo.ProductVersion
 Confirm-That "se puede volver a la publicada ($antes a $ahora)" ($ahora -ne $antes -and (Get-Process refile -ErrorAction SilentlyContinue))
