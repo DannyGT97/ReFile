@@ -33,7 +33,7 @@ Desde [Releases](https://github.com/DannyGT97/ReFile/releases/latest), para Wind
 | Archivo | Para quién |
 |---|---|
 | `ReFile-installer.exe` | Lo recomendado. Se instala solo para tu usuario, sin permisos de administrador |
-| `ReFile-portable.exe` | Un único archivo que se abre sin instalar. Guárdalo en una carpeta fija antes de activar el inicio con Windows |
+| `ReFile-portable.exe` | Un único archivo que se abre sin instalar. No puede iniciarse con Windows ni abrir sus carpetas: para eso, el instalador |
 
 Los dos se actualizan igual y guardan los ajustes, las reglas y los puntos de restauración en `%LOCALAPPDATA%\ReFile-datos`. Desinstalar ReFile no borra esa carpeta, porque puede haber archivos tuyos en la cuarentena.
 

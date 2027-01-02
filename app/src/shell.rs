@@ -635,6 +635,14 @@ pub fn autostart() -> bool {
     unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN, run_name(), RRF_RT_REG_SZ, None, None, None) }.is_ok()
 }
 
+/// Lo que Windows arranca al iniciar sesión, tal como está apuntado.
+pub fn autostart_line() -> Option<String> {
+    let (mut b, mut size) = ([0u16; 1024], 2048u32);
+    // SAFETY: el búfer mide lo que se declara.
+    unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN, run_name(), RRF_RT_REG_SZ, None, Some(b.as_mut_ptr().cast()), Some(&mut size)) }.ok().ok()?;
+    Some(String::from_utf16_lossy(&b).split('\0').next().unwrap_or_default().to_string())
+}
+
 /// ¿La ha apagado el usuario en Configuración › Aplicaciones › Inicio (o en el Administrador de tareas)?
 /// Windows lo apunta aparte, en un valor cuyo primer byte es impar si está apagada.
 pub fn autostart_blocked() -> bool {

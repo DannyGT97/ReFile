@@ -33,7 +33,7 @@ Unter [Releases](https://github.com/DannyGT97/ReFile/releases/latest), für Wind
 | Datei | Für wen |
 |---|---|
 | `ReFile-installer.exe` | Empfohlen. Das Installationsprogramm: nur für dein Benutzerkonto, ohne Administratorrechte |
-| `ReFile-portable.exe` | Eine einzelne Datei, die ohne Installation läuft. Lege sie in einen festen Ordner, bevor du „Start with Windows“ einschaltest |
+| `ReFile-portable.exe` | Eine einzelne Datei, die ohne Installation läuft. Sie kann nicht mit Windows starten oder dessen Ordner öffnen: Dafür gibt es das Installationsprogramm |
 
 Beide aktualisieren sich gleich und speichern Einstellungen, Regeln und Wiederherstellungspunkte in `%LOCALAPPDATA%\ReFile-datos`. Beim Deinstallieren bleibt dieser Ordner erhalten, weil in der Quarantäne Dateien von dir liegen können.
 

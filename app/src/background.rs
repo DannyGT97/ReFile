@@ -432,6 +432,9 @@ pub async fn pin(core: tauri::State<'_, Arc<Core>>, path: PathBuf, on: bool) -> 
 
 #[tauri::command]
 pub async fn set_autostart(on: bool) -> Result<(), String> {
+    if on && !folders::able() {
+        return Err("Para iniciarse con Windows, ReFile tiene que estar instalado".into());
+    }
     shell::set_autostart(on)
 }
 

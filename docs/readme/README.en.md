@@ -33,7 +33,7 @@ From [Releases](https://github.com/DannyGT97/ReFile/releases/latest), for 64-bit
 | File | Who it is for |
 |---|---|
 | `ReFile-installer.exe` | Recommended. The installer: only for your user, no administrator rights needed |
-| `ReFile-portable.exe` | A single file that runs without installing. Keep it in a fixed folder before turning on "Start with Windows" |
+| `ReFile-portable.exe` | A single file that runs without installing. It cannot start with Windows or open its folders: use the installer for that |
 
 Both update the same way and keep settings, rules and restore points in `%LOCALAPPDATA%\ReFile-datos`. Uninstalling ReFile does not delete that folder, because your files may be in its quarantine.
 

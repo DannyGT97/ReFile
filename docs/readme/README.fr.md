@@ -33,7 +33,7 @@ Depuis les [Releases](https://github.com/DannyGT97/ReFile/releases/latest), pour
 | Fichier | Pour qui |
 |---|---|
 | `ReFile-installer.exe` | Recommandé. L'installateur : uniquement pour votre compte, sans droits d'administrateur |
-| `ReFile-portable.exe` | Un seul fichier qui fonctionne sans installation. Placez-le dans un dossier fixe avant d'activer « Start with Windows » |
+| `ReFile-portable.exe` | Un seul fichier qui fonctionne sans installation. Il ne peut ni démarrer avec Windows ni ouvrir ses dossiers : pour cela, utilisez l'installateur |
 
 Les deux se mettent à jour de la même façon et gardent réglages, règles et points de restauration dans `%LOCALAPPDATA%\ReFile-datos`. Désinstaller ReFile ne supprime pas ce dossier, car sa quarantaine peut contenir vos fichiers.
 

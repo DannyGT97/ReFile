@@ -1016,7 +1016,7 @@ fn main() {
         })
         .manage(Arc::new(core))
         .invoke_handler(tauri::generate_handler![
-            places, list_dir, open_path, reveal, new_folder, rename, recycle, clip_files, paste, transfer_to, taken, drag_out, bin_list, bin_restore, bin_erase, undo, search, stop_search, measure, stamps, read_text, properties, open_with, terminal, unlock, extract, peek_inside, compress, usage, usage_known, usage_tick, usage_forget, archive_remove, archive_rename, archive_add, mount, eject, repeated, recycle_spares, analyze, apply, cancel, restore_chain, restore, folder_pasts, undo_folder, discard, get_rules, pick_folder, background::get_settings, background::set_stay, background::set_remember, background::save_session, background::pin, background::set_autostart, background::open_page, folders::folders_state, folders::set_folders, folders::set_folder_menu, background::set_updates, background::set_notify, background::note, background::open_log, background::undo_tidied, background::bound, window::ready, window::window_open, log::trace_page, background::set_theme, background::set_glass, background::set_language, background::language, updates::update_state, updates::update_check, updates::update_install, updates::set_channel, default_rules, save_rules, format::format_drives, format::format_drive, format::rescue_drive, format::rescues, format::rescue_back, format::rescue_drop
+            places, list_dir, open_path, reveal, new_folder, rename, recycle, clip_files, paste, transfer_to, taken, drag_out, bin_list, bin_restore, bin_erase, undo, search, stop_search, measure, stamps, read_text, properties, open_with, terminal, unlock, extract, peek_inside, compress, usage, usage_known, usage_tick, usage_forget, archive_remove, archive_rename, archive_add, mount, eject, repeated, recycle_spares, analyze, apply, cancel, restore_chain, restore, folder_pasts, undo_folder, discard, get_rules, pick_folder, background::get_settings, background::set_stay, background::set_remember, background::save_session, background::pin, background::set_autostart, background::open_page, folders::folders_state, folders::set_folders, folders::set_folder_menu, folders::open_installed, background::set_updates, background::set_notify, background::note, background::open_log, background::undo_tidied, background::bound, window::ready, window::window_open, log::trace_page, background::set_theme, background::set_glass, background::set_language, background::language, updates::update_state, updates::update_check, updates::update_install, updates::set_channel, default_rules, save_rules, format::format_drives, format::format_drive, format::rescue_drive, format::rescues, format::rescue_back, format::rescue_drop
         ])
         .setup(move |app| {
             let temp = app.state::<Arc<Core>>().temp();
@@ -1028,11 +1028,14 @@ fn main() {
             background::watch(app.handle().clone());
             if cfg!(not(debug_assertions)) {
                 updates::adopt_old_name();
-                folders::heal();
                 shell::name_notices(&app.config().identifier, &app.state::<Arc<Core>>().store.dir);
             }
+            // En las pruebas escribe en su propia rama del registro.
+            if cfg!(not(debug_assertions)) || demo().is_some() {
+                folders::heal();
+            }
             // Si el programa se ha movido de carpeta, Windows tiene que buscarlo en la nueva.
-            if cfg!(not(debug_assertions)) && shell::autostart() {
+            if cfg!(not(debug_assertions)) && shell::autostart_line().is_some_and(|l| folders::may_take(&l)) {
                 let _ = shell::set_autostart(true);
             }
             // En las pruebas también, pero con otros nombres.

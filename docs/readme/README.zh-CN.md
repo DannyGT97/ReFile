@@ -33,7 +33,7 @@
 | 文件 | 适合谁 |
 |---|---|
 | `ReFile-installer.exe` | 推荐。安装程序：仅为当前用户安装，无需管理员权限 |
-| `ReFile-portable.exe` | 单个文件，无需安装即可运行。启用“Start with Windows”之前，请先把它放在固定的文件夹里 |
+| `ReFile-portable.exe` | 单个文件，无需安装即可运行。它不能随 Windows 启动，也不能打开 Windows 的文件夹；如有需要，请使用安装程序 |
 
 两者的更新方式相同，设置、规则和还原点都保存在 `%LOCALAPPDATA%\ReFile-datos`。卸载 ReFile 不会删除该文件夹，因为隔离区里可能有你的文件。
 

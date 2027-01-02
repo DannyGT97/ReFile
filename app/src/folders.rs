@@ -104,15 +104,24 @@ pub struct State {
     other: Option<String>,
     /// Desde dónde está abierto, si es el portable.
     portable: Option<PathBuf>,
+    /// El instalado en este PC, si este es el portable.
+    installed: Option<PathBuf>,
 }
 
-fn able() -> bool {
+/// Lo que se apunta en Windows con la ruta del programa solo vale instalado: un portable se puede mover o borrar.
+pub fn able() -> bool {
     if crate::demo().is_some() { std::env::var_os("REFILE_INSTALADO").is_some() } else { !crate::updates::portable() }
+}
+
+/// El ReFile instalado, cuando este es el portable.
+fn other_installed() -> Option<PathBuf> {
+    let at = if crate::demo().is_some() { std::env::var_os("REFILE_OTRO").map(PathBuf::from) } else { dirs::data_local_dir().map(|d| d.join(r"ReFile\refile.exe")) };
+    at.filter(|e| !able() && crate::updates::installed(e))
 }
 
 pub fn state() -> State {
     let r = root();
-    State { open: command(r, r"Folder\shell\open").is_some_and(|c| ours(&c)), menu: command(r, MENU[0]).is_some_and(|c| ours(&c)), able: able(), other: other(r), portable: std::env::current_exe().ok().filter(|_| !able()) }
+    State { open: command(r, r"Folder\shell\open").is_some_and(|c| ours(&c)), menu: command(r, MENU[0]).is_some_and(|c| ours(&c)), able: able(), other: other(r), portable: std::env::current_exe().ok().filter(|_| !able()), installed: other_installed() }
 }
 
 fn put(root: &str, exe: &Path) -> Result<(), String> {
@@ -198,9 +207,17 @@ pub fn heal() {
     if state().open && able() && kept.as_deref() != Some(verb::names()[0]) {
         let _ = set_open(true);
     }
-    if lost(MENU[0]) {
+    // El instalado manda: recupera lo que apunte a un portable, que se puede mover o borrar.
+    let me = std::env::current_exe().unwrap_or_default();
+    let astray = able() && command(r, MENU[0]).is_some_and(|c| ours(&c) && program(&c) != me && !crate::updates::installed(&program(&c)));
+    if lost(MENU[0]) || astray {
         let _ = set_menu(true);
     }
+}
+
+/// ¿Le toca a este apuntarse para arrancar con Windows? Un portable no se lo quita al instalado.
+pub fn may_take(command: &str) -> bool {
+    able() || !crate::updates::installed(&program(command))
 }
 
 /// Lo que se puede enseñar al abrir ReFile.
@@ -288,6 +305,13 @@ pub fn by_command(args: &[String]) -> Option<i32> {
 #[tauri::command]
 pub async fn folders_state() -> State {
     state()
+}
+
+/// Abre el instalado. Este, al verlo llegar, le deja el sitio (`background::called_again`).
+#[tauri::command]
+pub async fn open_installed() -> Result<(), String> {
+    let exe = other_installed().ok_or("No hay ningún ReFile instalado")?;
+    std::process::Command::new(exe).spawn().map(drop).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

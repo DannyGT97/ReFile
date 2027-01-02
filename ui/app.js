@@ -2017,22 +2017,29 @@ const saver = (reload) => (command, on, off) => async (e) => {
   reload();
 };
 
+const toInstalled = () => invoke("open_installed").catch(toast);
+
 function generalSettings(tab, now, reload) {
   const set = saver(reload);
   const f = now.folders;
   return [
     card(tr("Al arrancar"),
-      toggle("autostart", tr("Iniciar con Windows"), tr("Arranca sin ventana, junto al reloj, para seguir ordenando tus carpetas."), now.autostart, set("set_autostart", tr("ReFile se iniciará con Windows"), tr("ReFile ya no se iniciará con Windows"))),
+      (!f.portable || now.autostart) && toggle("autostart", tr("Iniciar con Windows"), tr("Arranca sin ventana, junto al reloj, para seguir ordenando tus carpetas."), now.autostart, set("set_autostart", tr("ReFile se iniciará con Windows"), tr("ReFile ya no se iniciará con Windows"))),
       now.autostart && now.blocked && h("div", { className: "aviso fila" }, h("span", {}, tr("Windows lo tiene desactivado en sus aplicaciones de inicio, así que no arrancará.")), h("button", { className: "boton", onclick: openPage("inicio") }, tr("Activarlo en Windows"))),
       toggle("remember", tr("Abrir con las pestañas de la última vez"), tr("Al abrir la ventana vuelven las carpetas que tenías abiertas."), now.remember, set("set_remember", tr("Se recordarán las pestañas"), tr("Ya no se recordarán las pestañas")))),
     card(tr("Al cerrar la ventana"),
       toggle("stay", tr("Seguir junto al reloj"), now.stay ? tr("Para cerrarlo del todo, clic derecho en su icono y «Salir».") : tr("Se cierra del todo, y las carpetas dejan de ordenarse solas hasta que lo abras."), now.stay, set("set_stay", tr("Al cerrar la ventana, ReFile seguirá junto al reloj"), tr("Al cerrar la ventana, ReFile se cerrará del todo"))),
       now.stay && line(tr("Tener el icono siempre a la vista"), tr("Windows esconde los iconos nuevos tras la flecha del reloj."), h("button", { className: "boton", onclick: openPage("iconos") }, tr("Elegir iconos")))),
-    card(tr("En lugar del Explorador"),
-      toggle("folders", tr("Abrir las carpetas y Win+E con ReFile"), !f.able && !f.open ? tr`Solo con ReFile instalado. Este es el portable, abierto desde ${f.portable ?? "?"}: si se moviera o se borrara, Windows no podría abrir carpetas.`
-        : f.other && !f.open ? tr`Ahora las abre ${f.other}. Para usar ReFile, quítaselo antes en sus ajustes.` : tr("También la papelera y «Este equipo» del escritorio. El Explorador sigue en tu PC: al apagarlo aquí o desinstalar ReFile, todo vuelve a él. Si ReFile se queda junto al reloj, guarda una ventana preparada para abrir al momento, que ocupa unos 70 MB."),
-      f.open, set("set_folders", tr("Windows abrirá las carpetas con ReFile"), tr("Las carpetas vuelven al Explorador de Windows")), !f.open && (!f.able || !!f.other)),
-      toggle("menu", tr("«Abrir con ReFile» en el clic derecho"), tr("Sale al pulsar «Mostrar más opciones», o con Mayús y clic derecho. En el primer menú, Windows 11 solo admite programas con certificado."), f.menu, set("set_folder_menu", tr("Añadido al clic derecho del Explorador"), tr("Quitado del clic derecho del Explorador")))),
+    // Un programa suelto se puede mover o borrar: lo que depende de dónde está no se ofrece en el portable. Solo
+    // sale si ya estaba encendido, para poder apagarlo.
+    f.portable && card(tr("ReFile portable"), line(tr("Este es el portable, no el instalado"), f.installed
+      ? tr`Está abierto desde ${f.portable}. Tienes otro instalado en este PC, que además puede iniciarse con Windows y abrir sus carpetas.`
+      : tr`Está abierto desde ${f.portable}. Para iniciarse con Windows o abrir sus carpetas hay que instalarlo.`,
+    f.installed ? h("button", { className: "boton principal", "data-key": "instalado", onclick: toInstalled }, tr("Pasar al instalado")) : h("button", { className: "boton", "data-key": "instalador", onclick: openPage("versiones") }, tr("Ver el instalador")))),
+    (!f.portable || f.open || f.menu) && card(tr("En lugar del Explorador"),
+      (!f.portable || f.open) && toggle("folders", tr("Abrir las carpetas y Win+E con ReFile"), f.other && !f.open ? tr`Ahora las abre ${f.other}. Para usar ReFile, quítaselo antes en sus ajustes.` : tr("También la papelera y «Este equipo» del escritorio. El Explorador sigue en tu PC: al apagarlo aquí o desinstalar ReFile, todo vuelve a él. Si ReFile se queda junto al reloj, guarda una ventana preparada para abrir al momento, que ocupa unos 70 MB."),
+      f.open, set("set_folders", tr("Windows abrirá las carpetas con ReFile"), tr("Las carpetas vuelven al Explorador de Windows")), !f.open && !!f.other),
+      (!f.portable || f.menu) && toggle("menu", tr("«Abrir con ReFile» en el clic derecho"), tr("Sale al pulsar «Mostrar más opciones», o con Mayús y clic derecho. En el primer menú, Windows 11 solo admite programas con certificado."), f.menu, set("set_folder_menu", tr("Añadido al clic derecho del Explorador"), tr("Quitado del clic derecho del Explorador")))),
   ];
 }
 
@@ -2129,7 +2136,7 @@ function keySettings() {
 
 function aboutSettings(_tab, now) {
   return [
-    card(null, h("div", { className: "ajuste destacado" }, h("img", { src: "logo.svg", alt: "" }), h("div", { className: "que" }, h("b", {}, tr`ReFile ${now.version}`), h("p", { className: "tenue" }, "© 2026 DannyGT97")), h("button", { className: "boton", onclick: openPage("proyecto") }, tr("Ver en GitHub")))),
+    card(null, h("div", { className: "ajuste destacado" }, h("img", { src: "logo.svg", alt: "" }), h("div", { className: "que" }, h("b", {}, now.folders.portable ? tr`ReFile ${now.version}, portable` : tr`ReFile ${now.version}`), h("p", { className: "tenue" }, "© 2026 DannyGT97")), h("button", { className: "boton", onclick: openPage("proyecto") }, tr("Ver en GitHub")))),
     card(tr("Si algo falla"),
       line(tr("Registro de errores"), tr("Se guarda solo en tu PC. Puede contener nombres de tus archivos: revísalo antes de enviárselo a alguien."), h("button", { className: "boton", onclick: () => invoke("open_log").catch(toast) }, tr("Abrir registro")))),
     card(tr("Licencia"),
@@ -2224,6 +2231,8 @@ const painted = new Promise((r) => new PerformanceObserver((l) => l.getEntriesBy
 const frame = () => new Promise(requestAnimationFrame);
 await atMost(700, painted.then(frame).then(frame));
 invoke("ready");
+// Con los dos en el mismo PC es fácil abrir el que no es: que se sepa.
+invoke("folders_state").then((f) => f.installed && !document.hidden && toast(tr("Has abierto el ReFile portable, y tienes otro instalado"), [tr("Pasar al instalado"), toInstalled]), () => {});
 first.finally(started);
 // Los nombres de las carpetas conocidas llegan con el lateral.
 await side;

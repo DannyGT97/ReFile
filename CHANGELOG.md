@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2
+
+- The portable ReFile says it is the portable one, hides the options that only work installed, and offers to switch to the installed ReFile if there is one.
+- The portable ReFile no longer starts with Windows: nothing in Windows should depend on a file that can be moved or deleted. If you had it turned on, you can still turn it off.
+- The installed one takes back "Open with ReFile" in the right-click menu.
+
 ## 0.3.1
 
 - Folders left empty by a clean-up are removed. Undoing the clean-up brings them back.

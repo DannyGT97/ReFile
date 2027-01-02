@@ -1,6 +1,6 @@
 ﻿<#
-Borra lo que deja compilar, que llega a ocupar decenas de GB. Se queda el programa
-(target\release\refile.exe) y lo preparado para publicar (target\publicar).
+Borra lo que deja compilar, que llega a ocupar decenas de GB. Se queda solo lo preparado para publicar
+(target\publicar). El programa suelto también se va: a mano, acaba abriéndose en lugar del instalado.
 
     .\limpiar.ps1
 
@@ -14,10 +14,7 @@ if (Get-Process cargo, rustc -ErrorAction SilentlyContinue) { throw "Se está co
 
 function Get-Size { [long](Get-ChildItem -LiteralPath $target -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum }
 $antes = Get-Size
-$sobra = @(Get-ChildItem -LiteralPath $target -Force | Where-Object { $_.Name -notin "release", "publicar" })
-if (Test-Path -LiteralPath "$target\release") {
-    $sobra += @(Get-ChildItem -LiteralPath "$target\release" -Force | Where-Object { $_.Name -ne "refile.exe" })
-}
+$sobra = @(Get-ChildItem -LiteralPath $target -Force | Where-Object { $_.Name -ne "publicar" })
 foreach ($cosa in $sobra) {
     # Una versión anterior que siga abierta no se deja borrar: se queda para la próxima.
     try { Remove-Item -LiteralPath $cosa.FullName -Recurse -Force -Confirm:$false } catch { Write-Host "Se queda $($cosa.Name): está en uso" }
