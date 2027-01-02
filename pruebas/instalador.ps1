@@ -143,6 +143,16 @@ Invoke-WebRequest "https://github.com/DannyGT97/ReFile/releases/download/$($otra
 $ahora = (Get-Item "$carpeta\refile.exe").VersionInfo.ProductVersion
 Confirm-That "se puede volver a la publicada ($antes a $ahora)" ($ahora -ne $antes -and (Get-Process refile -ErrorAction SilentlyContinue))
 Confirm-That "sin fallos al volver" (-not (Get-Content "$datos\registro.txt" -Raw).Contains("FALLO"))
+# Aquí está puesta la publicada: se actualiza como lo hace ReFile solo, con un icono anclado a la barra de tareas.
+$anclados = "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"; New-Item -ItemType Directory -Force $anclados | Out-Null
+$icono = "$anclados\ReFile.lnk"; Copy-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\ReFile.lnk" $icono -Force
+$lnk = New-Object -ComObject WScript.Shell
+$carpetas = (Get-Item $orden).GetValue("")
+$p = Start-Process $Instalador -ArgumentList "/S", "/R", "/UPDATE" -PassThru; [void]$p.WaitForExit(120000); Start-Sleep 6
+Confirm-That "se actualiza como lo hace ReFile solo" ((Get-Item "$carpeta\refile.exe").VersionInfo.ProductVersion -eq $antes)
+$a = if (Test-Path $icono) { $lnk.CreateShortcut($icono).TargetPath } else { "no está" }; Write-Host "      icono anclado: $a"
+Confirm-That "el icono anclado sigue y abre el instalado" ($a -eq "$carpeta\refile.exe" -and (Test-Path $a))
+Confirm-That "y las carpetas siguen igual" ((Get-Item $orden -ErrorAction SilentlyContinue).GetValue("") -eq $carpetas)
 & "$PSScriptRoot\..\probar.ps1" -Instalador $Instalador
 Confirm-That "y otra vez a la de prueba" ((Get-Item "$carpeta\refile.exe").VersionInfo.ProductVersion -eq $antes)
 Close-All
